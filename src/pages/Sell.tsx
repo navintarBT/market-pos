@@ -27,16 +27,30 @@ import { useCart } from "../context/CartContext";
 import { getProducts } from "../data/productRepository";
 import { getBundles } from "../data/bundleRepository";
 import VariantPicker from "../components/VariantPicker";
+import RestockModal from "../components/RestockModal";
 import CartSheet from "../components/CartSheet";
+import CartLine from "../components/CartLine";
+import FoldingLines from "../components/FoldingLines";
 import CheckoutModal from "../components/CheckoutModal";
 import ShopHeaderTag from "../components/ShopHeaderTag";
 import EmptyState from "../components/EmptyState";
-import { reservedKey, computeReserved } from "../utils/stock";
-import type { Bundle, BundleItem, Product, ProductVariant } from "../data/types";
+import { reservedKey, computeReserved, maxCartQty } from "../utils/stock";
+import type { Bundle, BundleItem, Product, ProductVariant, SaleItem } from "../data/types";
 
 const Sell: React.FC = () => {
-  const { shopId } = useAuth();
-  const { items, count, total, addItem } = useCart();
+  const { shopId, permissions } = useAuth();
+  // Restock from right here (sold out mid-sale) — for whoever may manage products.
+  const canRestock = permissions.canManageProducts;
+  const [restockFor, setRestockFor] = useState<Product | null>(null);
+  /** After restocking, carry on with that product's size/colour picker. */
+  const pickAfterRestock = useRef(false);
+  const { items, count, total, addItem: addCartItem, setQty, setPrice, removeItem, itemKey } = useCart();
+  /** The cart line added last — the one kept in view when the cart's list folds. */
+  const [lastKey, setLastKey] = useState<string | null>(null);
+  function addItem(item: SaleItem) {
+    addCartItem(item);
+    setLastKey(itemKey(item));
+  }
   const [products, setProducts] = useState<Product[]>([]);
   const [bundles, setBundles] = useState<Bundle[]>([]);
   const [loading, setLoading] = useState(true);
@@ -48,6 +62,9 @@ const Sell: React.FC = () => {
   const [bundleQty, setBundleQty] = useState(1);
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  /** The tile just tapped into the cart — a brief press so the tap is felt. */
+  const [bumped, setBumped] = useState<string | null>(null);
+  const bumpTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const load = useCallback(async () => {
     if (!shopId) return;
@@ -77,13 +94,38 @@ const Sell: React.FC = () => {
   // available so selling several bundles/products in one visit doesn't let
   // the seller add more than what's actually left.
   const reserved = computeReserved(items);
-  const productsEffective = products.map((p) => ({
+  const effectiveOf = (p: Product): Product => ({
     ...p,
     variants: p.variants.map((v) => {
       const inCart = reserved.get(reservedKey(p.id, v.size, v.color)) ?? 0;
       return inCart > 0 ? { ...v, stock: Math.max(0, v.stock - inCart) } : v;
     }),
-  }));
+  });
+  const productsEffective = products.map(effectiveOf);
+
+  /** The restock window gets the real stock (not minus the cart) — it sets actual counts. */
+  function openRestock(productId: string, thenPick: boolean) {
+    const real = products.find((x) => x.id === productId);
+    if (!real) return;
+    pickAfterRestock.current = thenPick;
+    setRestockFor(real);
+  }
+
+  function onRestocked(updated: Product) {
+    setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    const shown = effectiveOf(updated);
+    if (pickerProduct?.id === updated.id) setPickerProduct(shown);
+    else if (pickAfterRestock.current) {
+      if (shown.variants.length === 1) {
+        // one size/colour: restocked from its tile -> straight into the cart
+        if (shown.variants[0].stock > 0) addSingle(shown);
+      } else {
+        // let the restock sheet finish closing first
+        setTimeout(() => setPickerProduct(shown), 350);
+      }
+    }
+    pickAfterRestock.current = false;
+  }
 
   const categories = [...new Set(products.map((p) => p.category).filter(Boolean) as string[])];
   const filtered = activeCategory === "all"
@@ -103,6 +145,28 @@ const Sell: React.FC = () => {
         costPrice: pickerProduct.costPrice,
       });
     });
+  }
+
+  /**
+   * A product with a single size/colour: one tap = one more in the cart, no
+   * picker (the cart line has +/− and the price for anything else).
+   */
+  function addSingle(p: Product) {
+    const variant = p.variants[0];
+    if (!variant || variant.stock <= 0) return;
+    addItem({
+      productId: p.id,
+      productName: p.name,
+      variant,
+      quantity: 1,
+      originalPrice: p.price,
+      unitPrice: p.price,
+      costPrice: p.costPrice,
+    });
+    navigator.vibrate?.(15);
+    setBumped(p.id);
+    clearTimeout(bumpTimer.current);
+    bumpTimer.current = setTimeout(() => setBumped(null), 180);
   }
 
   function openBundlePicker(bundle: Bundle) {
@@ -178,6 +242,12 @@ const Sell: React.FC = () => {
     setBundleQty((q) => Math.min(Math.max(q, 1), Math.max(maxBundleQty, 1)));
   }, [maxBundleQty]);
 
+  /** Removing a line takes its gifts with it — else they'd linger unseen in the total. */
+  function removeLine(key: string) {
+    for (const it of items) if (it.giftForKey === key) removeItem(itemKey(it));
+    removeItem(key);
+  }
+
   function openCheckout() {
     setCartOpen(false);
     setTimeout(() => setCheckoutOpen(true), 300);
@@ -185,7 +255,7 @@ const Sell: React.FC = () => {
 
   // The bundle picker's "ເພີ່ມໃສ່ກະຕ່າ" confirm button sits in the modal's
   // footer, right at the bottom of the screen — the same screen position the
-  // floating cart bar slides into the instant the item lands (count 0→1).
+  // cart footer (and its pay button) appears in the instant the item lands (count 0→1).
   // If the tap that confirms the add is followed by any stray/duplicate
   // touch event while the modal is still mid-close-animation, it can land on
   // the bar underneath and pop the cart open before its own re-render has
@@ -228,65 +298,10 @@ const Sell: React.FC = () => {
         </IonToolbar>
       </IonHeader>
 
-      <IonContent style={{ "--padding-bottom": count > 0 ? "76px" : "0px" }}>
+      <IonContent>
         <IonRefresher slot="fixed" onIonRefresh={handleRefresh}>
           <IonRefresherContent />
         </IonRefresher>
-
-        {/* Floating cart bar — slides up above the tab bar when items are added */}
-        <div
-          slot="fixed"
-          style={{
-            position: "absolute",
-            left: 12, right: 12, bottom: 12,
-            zIndex: 10,
-            transform: count > 0 ? "translateY(0)" : "translateY(140%)",
-            opacity: count > 0 ? 1 : 0,
-            pointerEvents: count > 0 && cartBarReady ? "auto" : "none",
-            transition: "transform 0.25s ease, opacity 0.2s ease",
-          }}
-        >
-          <button
-            onClick={() => setCartOpen(true)}
-            style={{
-              width: "100%",
-              display: "flex", alignItems: "center", justifyContent: "space-between",
-              padding: "10px 14px 10px 10px",
-              borderRadius: 18, border: "none",
-              background: "linear-gradient(135deg, var(--ion-color-primary), #c25e1e)",
-              boxShadow: "0 8px 24px rgba(194, 94, 30, 0.42)",
-              cursor: "pointer", fontFamily: "inherit",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <div style={{
-                position: "relative",
-                width: 36, height: 36, borderRadius: 11,
-                background: "rgba(255,255,255,0.22)",
-                display: "flex", alignItems: "center", justifyContent: "center",
-                flexShrink: 0,
-              }}>
-                <IonIcon icon={cartOutline} style={{ fontSize: 19, color: "#fff" }} />
-                <span style={{
-                  position: "absolute", top: -6, right: -6,
-                  background: "var(--app-surface)", color: "#c2410c",
-                  fontSize: "0.68rem", fontWeight: 800,
-                  minWidth: 18, height: 18, borderRadius: 9, padding: "0 4px",
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  boxShadow: "0 1px 4px rgba(0,0,0,0.25)",
-                }}>
-                  {count}
-                </span>
-              </div>
-              <span style={{ color: "#fff", fontWeight: 800, fontSize: "0.98rem" }}>
-                {fmtK(total)} ກີບ
-              </span>
-            </div>
-            <span style={{ color: "#fff", fontWeight: 700, fontSize: "0.88rem" }}>
-              ເບິ່ງກະຕ່າ ›
-            </span>
-          </button>
-        </div>
 
         {/* Tabs + categories stay pinned to the top while the grid scrolls under them. */}
         <div style={{
@@ -370,12 +385,19 @@ const Sell: React.FC = () => {
                   {filtered.map((p) => {
                     const totalStock = p.variants.reduce((s, v) => s + v.stock, 0);
                     const outOfStock = totalStock === 0;
+                    const inCart = items.reduce((n, i) => (!i.isBundle && i.productId === p.id ? n + i.quantity : n), 0);
                     return (
                       <IonCol key={p.id} size="6" sizeMd="4" sizeLg="3" style={{ padding: 6 }}>
                         <button
-                          disabled={outOfStock}
-                          onClick={() => setPickerProduct(p)}
+                          disabled={outOfStock && !canRestock}
+                          onClick={() => {
+                            if (outOfStock) openRestock(p.id, true);
+                            else if (p.variants.length === 1) addSingle(p);
+                            else setPickerProduct(p);
+                          }}
                           style={{
+                            position: "relative",
+                            transform: bumped === p.id ? "scale(0.95)" : undefined,
                             width: "100%", minHeight: 140, borderRadius: 16, border: "none",
                             background: outOfStock ? "var(--ion-color-step-50, #f5f5f4)" : "var(--ion-item-background, #ffffff)",
                             boxShadow: outOfStock ? "none" : "0 3px 14px rgba(224,123,57,0.14)",
@@ -385,6 +407,19 @@ const Sell: React.FC = () => {
                             transition: "transform 0.1s, box-shadow 0.1s",
                           }}
                         >
+                          {inCart > 0 && (
+                            <span
+                              aria-label={`ໃນກະຕ່າ ${inCart}`}
+                              style={{
+                                position: "absolute", top: 8, right: 8, minWidth: 26, height: 26, padding: "0 7px",
+                                borderRadius: 13, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 3,
+                                background: "var(--ion-color-primary)", color: "#fff", fontSize: "0.78rem", fontWeight: 800,
+                                boxShadow: "0 2px 6px rgba(0,0,0,0.18)",
+                              }}
+                            >
+                              <IonIcon icon={cartOutline} style={{ fontSize: 13 }} />{inCart}
+                            </span>
+                          )}
                           <div style={{ fontSize: 38, marginBottom: 6, lineHeight: 1 }}>
                             {p.photoUrl
                               ? <img src={p.photoUrl} alt={p.name} loading="lazy" decoding="async" style={{ width: 44, height: 44, objectFit: "cover", borderRadius: 8 }} />
@@ -403,7 +438,7 @@ const Sell: React.FC = () => {
                             background: outOfStock ? "rgba(220,38,38,0.12)" : totalStock <= 3 ? "rgba(217,119,6,0.12)" : "rgba(22,163,74,0.12)",
                             color: outOfStock ? "var(--app-danger)" : totalStock <= 3 ? "var(--app-warning)" : "var(--app-success)",
                           }}>
-                            {outOfStock ? "ໝົດ" : `${totalStock} ຊິ້ນ`}
+                            {outOfStock ? (canRestock ? "ໝົດ · ແຕະເພື່ອເພີ່ມສະຕັອກ" : "ໝົດ") : `${totalStock} ຊິ້ນ`}
                           </div>
                         </button>
                       </IonCol>
@@ -477,8 +512,68 @@ const Sell: React.FC = () => {
         )}
       </IonContent>
 
+      {/* The cart, right here: price, typed quantity, delete — then pay. */}
+      {count > 0 && (
+        <IonFooter>
+          <div style={{
+            padding: "8px 12px 10px",
+            background: "var(--ion-item-background, #fff)",
+            borderTop: "1px solid var(--app-border)",
+            boxShadow: "0 -6px 16px rgba(0,0,0,0.06)",
+            pointerEvents: cartBarReady ? "auto" : "none",
+          }}>
+            <FoldingLines
+              latestKey={lastKey}
+              rows={items.map((it) => {
+                const key = itemKey(it);
+                return {
+                  key,
+                  node: (
+                    <CartLine
+                      item={it}
+                      canEditPrice={permissions.canEditCartPrice && !it.isGift}
+                      maxQty={maxCartQty(it, items, products)}
+                      onPrice={(price) => setPrice(key, price)}
+                      onQty={(q) => setQty(key, q)}
+                      onRemove={() => removeLine(key)}
+                    />
+                  ),
+                };
+              })}
+            />
+            <div style={{ display: "flex", gap: 8 }}>
+              <IonButton
+                fill="outline"
+                onClick={() => setCartOpen(true)}
+                aria-label="ເປີດກະຕ່າ — ຂອງແຖມ, ແຍກລາຄາ"
+                style={{ minHeight: 48, margin: 0, "--border-radius": "14px", fontWeight: 700 }}
+              >
+                <IonIcon slot="start" icon={cartOutline} />
+                ກະຕ່າ
+              </IonButton>
+              <IonButton
+                expand="block"
+                onClick={() => setCheckoutOpen(true)}
+                style={{ flex: 1, minHeight: 48, margin: 0, "--border-radius": "14px", fontWeight: 700 }}
+              >
+                ຊຳລະເງິນ · {count} ລາຍການ · {fmtK(total)} ກີບ
+              </IonButton>
+            </div>
+          </div>
+        </IonFooter>
+      )}
+
       <VariantPicker product={pickerProduct} isOpen={!!pickerProduct}
-        onAdd={handleAddToCart} onDismiss={() => setPickerProduct(null)} />
+        onAdd={handleAddToCart} onDismiss={() => setPickerProduct(null)}
+        onRestock={canRestock && pickerProduct ? () => openRestock(pickerProduct.id, false) : undefined} />
+      {shopId && (
+        <RestockModal
+          product={restockFor}
+          shopId={shopId}
+          onDismiss={() => setRestockFor(null)}
+          onSaved={onRestocked}
+        />
+      )}
       <CartSheet isOpen={cartOpen} products={products} onCheckout={openCheckout} onDismiss={() => setCartOpen(false)} />
       <CheckoutModal isOpen={checkoutOpen} onDismiss={() => setCheckoutOpen(false)}
         onSuccess={(soldItems) => {

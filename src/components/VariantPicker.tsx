@@ -28,13 +28,19 @@ interface Props {
   onAdd: (items: PickedItem[]) => void;
   onDismiss: () => void;
   allowPriceEdit?: boolean;
+  /**
+   * Given (for whoever may manage products): sold-out rows offer a restock
+   * button. The page opens its restock window with the product's real stock,
+   * then hands this picker the updated product.
+   */
+  onRestock?: () => void;
 }
 
 function variantKey(v: ProductVariant) {
   return `${v.size}|${v.color}`;
 }
 
-const VariantPicker: React.FC<Props> = ({ product, isOpen, onAdd, onDismiss, allowPriceEdit = true }) => {
+const VariantPicker: React.FC<Props> = ({ product, isOpen, onAdd, onDismiss, allowPriceEdit = true, onRestock }) => {
   const { permissions } = useAuth();
   const [qtys, setQtys] = useState<Record<string, number>>({});
   const [price, setPriceState] = useState(0);
@@ -127,7 +133,7 @@ const VariantPicker: React.FC<Props> = ({ product, isOpen, onAdd, onDismiss, all
                   borderRadius: 14,
                   border: `2px solid ${selected ? "var(--ion-color-primary)" : "var(--ion-color-step-150, var(--app-border))"}`,
                   background: selected ? "rgba(224,123,57,0.06)" : outOfStock ? "var(--ion-color-step-50, var(--app-surface-alt))" : "var(--ion-item-background, #ffffff)",
-                  opacity: outOfStock ? 0.5 : 1,
+                  opacity: outOfStock && !onRestock ? 0.5 : 1,
                   transition: "border-color 0.15s, background 0.15s",
                 }}
               >
@@ -149,7 +155,23 @@ const VariantPicker: React.FC<Props> = ({ product, isOpen, onAdd, onDismiss, all
 
                 {/* Right: stepper */}
                 {outOfStock ? (
-                  <span style={{ fontSize: "0.8rem", color: "var(--app-danger)", fontWeight: 600 }}>ໝົດ</span>
+                  onRestock ? (
+                    // Sold out: restock right here instead of going to the products page.
+                    <button
+                      type="button"
+                      onClick={onRestock}
+                      style={{
+                        display: "inline-flex", alignItems: "center", gap: 4, padding: "6px 12px", borderRadius: 10,
+                        border: "1.5px solid var(--ion-color-primary)", background: "var(--app-accent-surface)",
+                        color: "var(--ion-color-primary)", fontFamily: "inherit", fontWeight: 800, fontSize: "0.8rem", cursor: "pointer",
+                      }}
+                    >
+                      <IonIcon icon={addOutline} style={{ fontSize: 16 }} />
+                      ເພີ່ມສະຕັອກ
+                    </button>
+                  ) : (
+                    <span style={{ fontSize: "0.8rem", color: "var(--app-danger)", fontWeight: 600 }}>ໝົດ</span>
+                  )
                 ) : (
                   <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
                     <button

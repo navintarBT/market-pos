@@ -14,7 +14,7 @@ import {
   useIonViewWillEnter,
   useIonViewWillLeave,
 } from "@ionic/react";
-import { barcodeOutline, cameraOutline, carOutline, checkmarkDoneOutline, closeOutline, returnUpBackOutline, timeOutline, trashOutline } from "ionicons/icons";
+import { barcodeOutline, cameraOutline, carOutline, checkmarkDoneOutline, closeOutline, printOutline, returnUpBackOutline, timeOutline, trashOutline } from "ionicons/icons";
 import { useAuth } from "../context/AuthContext";
 import { StockError } from "../data/saleRepository";
 import {
@@ -607,6 +607,11 @@ const ScanBills: React.FC = () => {
         <IonToolbar>
           <IonTitle style={{ fontWeight: 700 }}>ສະແກນບິນ</IonTitle>
           <IonButtons slot="end">
+            {/* Back and forth with printing, without the side menu. */}
+            <IonButton routerLink="/tabs/print" title="ພິມບິນ" aria-label="ໄປໜ້າ ພິມບິນ">
+              <IonIcon slot="start" icon={printOutline} />
+              ພິມບິນ
+            </IonButton>
             <IonMenuButton autoHide={false} />
           </IonButtons>
         </IonToolbar>

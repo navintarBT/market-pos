@@ -11,7 +11,7 @@ import {
   IonTitle,
   IonToolbar,
 } from "@ionic/react";
-import { addOutline, checkmarkOutline, removeOutline, trashOutline } from "ionicons/icons";
+import { addOutline, checkmarkOutline, createOutline, removeOutline, trashOutline } from "ionicons/icons";
 import { useAuth } from "../context/AuthContext";
 import { getBundles } from "../data/bundleRepository";
 import { getProducts } from "../data/productRepository";
@@ -50,7 +50,8 @@ const tileStyle = (disabled: boolean): React.CSSProperties => ({
 
 /** The shop's products and sets, as on the Sell page — picks go onto a shipping label. */
 const ProductPickerModal: React.FC<Props> = ({ isOpen, initial, onDone, onDismiss }) => {
-  const { shopId } = useAuth();
+  const { shopId, permissions } = useAuth();
+  const canEditPrice = permissions.canEditCartPrice;
   const [products, setProducts] = useState<Product[]>([]);
   const [bundles, setBundles] = useState<Bundle[]>([]);
   const [loading, setLoading] = useState(false);
@@ -145,6 +146,11 @@ const ProductPickerModal: React.FC<Props> = ({ isOpen, initial, onDone, onDismis
     setBundleFor(null);
   }
 
+  /** A picked line's price, changed after picking — no need to remove it and pick again. */
+  function setPrice(idx: number, unitPrice: number) {
+    setPicked((prev) => prev.map((x, i) => (i === idx ? { ...x, unitPrice: Math.max(0, unitPrice) } : x)));
+  }
+
   function changeQty(idx: number, delta: number) {
     setPicked((prev) => prev.map((x, i) => (i === idx ? { ...x, quantity: Math.max(1, x.quantity + delta) } : x)));
   }
@@ -237,21 +243,65 @@ const ProductPickerModal: React.FC<Props> = ({ isOpen, initial, onDone, onDismis
       <IonFooter>
         <div style={{ padding: "10px 12px max(env(safe-area-inset-bottom), 10px)", background: "var(--ion-item-background, #fff)", borderTop: "1px solid var(--app-border)" }}>
           {picked.length > 0 && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 180, overflowY: "auto", marginBottom: 10 }}>
-              {picked.map((it, i) => (
-                <div key={`${it.productId}|${it.variant.size}|${it.variant.color}|${it.unitPrice}`} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.82rem" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 260, overflowY: "auto", marginBottom: 10 }}>
+              {picked.map((it, i) => {
+                const changed = it.unitPrice !== it.originalPrice;
+                const belowCost = (it.costPrice ?? 0) > 0 && it.unitPrice < (it.costPrice ?? 0);
+                return (
+                // Not keyed by price: the line must stay put while its price is being typed.
+                <div key={`${it.productId}|${it.variant.size}|${it.variant.color}|${i}`} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.82rem" }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {it.isBundle ? "🎁 " : ""}{itemLabel(it)}
                     </div>
-                    <div style={{ fontSize: "0.72rem", color: "var(--app-text-muted)" }}>{fmtK(it.unitPrice)} × {it.quantity}</div>
+                    {canEditPrice ? (
+                      <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 2, flexWrap: "wrap" }}>
+                        <label style={{
+                          display: "inline-flex", alignItems: "center", gap: 3, height: 28, padding: "0 8px", borderRadius: 8, cursor: "text",
+                          border: `1.5px solid ${belowCost ? "var(--app-danger)" : changed ? "var(--app-warning)" : "var(--ion-color-primary)"}`,
+                          background: changed ? "var(--app-warning-surface)" : "var(--app-accent-surface)",
+                        }}>
+                          <IonIcon icon={createOutline} style={{ fontSize: 13, color: "var(--app-text-secondary)", flexShrink: 0 }} />
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            aria-label={`ລາຄາ ${itemLabel(it)}`}
+                            value={it.unitPrice > 0 ? fmtK(it.unitPrice) : ""}
+                            placeholder="0"
+                            onFocus={(e) => e.target.select()}
+                            onChange={(e) => setPrice(i, parseInt(e.target.value.replace(/[^0-9]/g, "")) || 0)}
+                            style={{
+                              width: 84, border: "none", outline: "none", background: "transparent", textAlign: "right",
+                              fontFamily: "inherit", fontSize: "0.82rem", fontWeight: 800,
+                              color: belowCost ? "var(--app-danger)" : changed ? "var(--app-warning)" : "var(--ion-color-primary)",
+                            }}
+                          />
+                        </label>
+                        <span style={{ fontSize: "0.72rem", color: "var(--app-text-muted)" }}>
+                          × {it.quantity} = {fmtK(it.unitPrice * it.quantity)}
+                        </span>
+                        {changed && (
+                          <button
+                            type="button"
+                            onClick={() => setPrice(i, it.originalPrice)}
+                            style={{ background: "none", border: "none", padding: 0, fontFamily: "inherit", fontSize: "0.7rem", fontWeight: 700, color: "var(--ion-color-primary)", cursor: "pointer" }}
+                          >
+                            ຄືນ {fmtK(it.originalPrice)}
+                          </button>
+                        )}
+                        {belowCost && <span style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--app-danger)" }}>ຕ່ຳກວ່າຕົ້ນທຶນ</span>}
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: "0.72rem", color: "var(--app-text-muted)" }}>{fmtK(it.unitPrice)} × {it.quantity}</div>
+                    )}
                   </div>
                   <button className="print-icon-btn" title="ລົດ" disabled={it.quantity <= 1} onClick={() => changeQty(i, -1)}><IonIcon icon={removeOutline} /></button>
                   <span style={{ minWidth: 20, textAlign: "center", fontWeight: 800 }}>{it.quantity}</span>
                   <button className="print-icon-btn" title="ເພີ່ມ" onClick={() => changeQty(i, 1)}><IonIcon icon={addOutline} /></button>
                   <button className="print-icon-btn is-danger" title="ລຶບ" onClick={() => setPicked((prev) => prev.filter((_, j) => j !== i))}><IonIcon icon={trashOutline} /></button>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
           <IonButton expand="block" onClick={() => onDone(picked)} style={{ minHeight: 48, "--border-radius": "14px", fontWeight: 700, margin: 0 }}>

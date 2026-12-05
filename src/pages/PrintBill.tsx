@@ -30,6 +30,7 @@ import {
   chevronForwardOutline,
   clipboardOutline,
   constructOutline,
+  copyOutline,
   createOutline,
   documentTextOutline,
   eyeOutline,
@@ -38,6 +39,8 @@ import {
   printOutline,
   receiptOutline,
   resizeOutline,
+  scanOutline,
+  searchOutline,
   settingsOutline,
   shirtOutline,
   trashOutline,
@@ -180,6 +183,11 @@ const PrintBill: React.FC = () => {
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<BatchItem | null>(null);
   const [printerOpen, setPrinterOpen] = useState(false);
+  /** The print list: today's labels (plus any not printed yet), or all of them; and a name/phone search. */
+  const [listView, setListView] = useState<"today" | "all">("today");
+  const [listSearch, setListSearch] = useState("");
+  const [confirmReuse, setConfirmReuse] = useState<BatchItem | null>(null);
+  const formCardRef = useRef<HTMLDivElement>(null);
   const migrating = useRef(false);
   // A shipping label's products and barcode, while it's being filled in.
   const [formItems, setFormItems] = useState<SaleItem[]>([]);
@@ -385,7 +393,10 @@ const PrintBill: React.FC = () => {
   const batch: BatchItem[] = useMemo(
     () => listed
       .filter((s) => s.templateId === tplId)
-      .map((s) => ({ id: s.id, code: s.id, fields: s.fields, sale: s.sale, items: s.items, printed: s.printCount > 0, status: s.status })),
+      .map((s) => ({
+        id: s.id, code: s.id, fields: s.fields, sale: s.sale, items: s.items,
+        printed: s.printCount > 0, status: s.status, createdAt: s.createdAt, printedAt: s.printedAt,
+      })),
     [listed, tplId],
   );
 
@@ -578,6 +589,32 @@ const PrintBill: React.FC = () => {
     }
   }
 
+  /**
+   * A label printed before → a new one for the same customer: their name,
+   * phone and branch go into the form; products and COD are picked afresh.
+   */
+  function applyReuse(item: BatchItem) {
+    const keep = Object.fromEntries(Object.entries(fieldValues).filter(([f]) => pinnedSet.has(f)));
+    const byRole = [roles.name, roles.phone, roles.branch].filter((f): f is string => !!f);
+    // A template without recognisable name/phone/branch fields: take its typed-in fields, minus products and COD.
+    const copy = byRole.length ? byRole : customerFields.filter((f) => f !== roles.item && f !== roles.cod);
+    const next = { ...keep };
+    for (const f of copy) if (item.fields[f]) next[f] = item.fields[f];
+    setFieldValues(next);
+    setFormItems([]);
+    setFormCode(null);
+    setFormId(null);
+    setPasteText("");
+    formCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setToast({ color: "success", text: "ໃສ່ ຊື່ · ເບີໂທ · ສາຂາ ແລ້ວ — ເລືອກສິນຄ້າ ແລະ COD ສຳລັບບິນໃໝ່" });
+  }
+
+  function reuseCustomer(item: BatchItem) {
+    // Something's being typed for someone else — ask before replacing it.
+    if (formHasData) setConfirmReuse(item);
+    else applyReuse(item);
+  }
+
   /** Counted as printed; queued if offline, so printing never waits on it. */
   function markPrinted(item: BatchItem) {
     if (!shopId) return;
@@ -644,6 +681,23 @@ const PrintBill: React.FC = () => {
       setBatchProgress(null);
     }
   }
+
+  // What the list shows: today's labels — and any still waiting to print, so
+  // none gets forgotten — or all; then narrowed by name or phone.
+  const isToday = (d?: Date) => !!d && d.toDateString() === new Date().toDateString();
+  const inToday = (it: BatchItem) => !it.printed || isToday(it.createdAt) || isToday(it.printedAt);
+  const todayCount = batch.filter(inToday).length;
+  const search = listSearch.trim().toLowerCase();
+  const searchDigits = search.replace(/\D/g, "");
+  const matchesSearch = (it: BatchItem) => {
+    if (!search) return true;
+    const name = (roles.name ? it.fields[roles.name] : "") ?? "";
+    const phone = ((roles.phone ? it.fields[roles.phone] : "") ?? "").replace(/\D/g, "");
+    // No name/phone fields in this template: look through everything typed on it.
+    const text = (roles.name || roles.phone ? name : Object.values(it.fields).join(" ")).toLowerCase();
+    return text.includes(search) || (searchDigits.length >= 3 && phone.includes(searchDigits));
+  };
+  const shownBatch = batch.filter((it) => (listView === "all" || inToday(it)) && matchesSearch(it));
 
   const busy = printer.status === "printing" || printer.status === "connecting" || !!batchProgress;
   const editingUnprinted = !!formId && batch.some((i) => i.id === formId && !i.printed);
@@ -731,6 +785,11 @@ const PrintBill: React.FC = () => {
           </IonButtons>
           <IonTitle style={{ fontWeight: 700 }}>ພິມບິນ</IonTitle>
           <IonButtons slot="end">
+            {/* Print, then straight to scanning the parcels out. */}
+            <IonButton routerLink="/tabs/scan" title="ສະແກນບິນ" aria-label="ໄປໜ້າ ສະແກນບິນ">
+              <IonIcon slot="start" icon={scanOutline} />
+              ສະແກນ
+            </IonButton>
             <IonButton onClick={() => setPrinterOpen(true)} title="ຕັ້ງຄ່າການພິມ" aria-label={`ຕັ້ງຄ່າການພິມ — ເຄື່ອງພິມ: ${statusView.text}`}>
               <span style={{ position: "relative", display: "inline-flex" }}>
                 <IonIcon icon={settingsOutline} style={{ fontSize: 24 }} />
@@ -811,7 +870,7 @@ const PrintBill: React.FC = () => {
               )}
 
               {activeTemplate && (fields.length > 0 || showProducts) && (
-                <div style={{ ...cardStyle, padding: 12 }}>
+                <div ref={formCardRef} style={{ ...cardStyle, padding: 12, scrollMarginTop: 12 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
                     <IonIcon icon={pencilOutline} style={{ fontSize: 16, color: "var(--ion-color-primary)", flexShrink: 0 }} />
                     <span style={{ fontWeight: 700, fontSize: "0.88rem", flex: 1, minWidth: 0 }}>
@@ -930,8 +989,48 @@ const PrintBill: React.FC = () => {
                   {listError && (
                     <div style={{ color: "var(--app-danger)", fontSize: "0.8rem", fontWeight: 600, marginBottom: 8 }}>ໂຫຼດລາຍການບໍ່ໄດ້ — {listError}</div>
                   )}
+                  <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
+                    {([
+                      { id: "today", label: `ມື້ນີ້ (${todayCount})` },
+                      { id: "all", label: `ທັງໝົດ (${batch.length})` },
+                    ] as const).map((v) => {
+                      const on = listView === v.id;
+                      return (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => setListView(v.id)}
+                          style={{
+                            padding: "6px 14px", borderRadius: 20, cursor: "pointer", fontFamily: "inherit",
+                            fontSize: "0.8rem", fontWeight: 700,
+                            border: `1.5px solid ${on ? "var(--ion-color-primary)" : "var(--app-border)"}`,
+                            background: on ? "var(--ion-color-primary)" : "var(--app-surface-alt)",
+                            color: on ? "#fff" : "var(--ion-text-color)",
+                          }}
+                        >
+                          {v.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div style={{ position: "relative", marginBottom: 8 }}>
+                    <IonIcon icon={searchOutline} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--app-text-muted)" }} />
+                    <input
+                      className="print-bill-input"
+                      value={listSearch}
+                      onChange={(e) => setListSearch(e.target.value)}
+                      placeholder="ຄົ້ນຫາ ຊື່ ຫຼື ເບີໂທ"
+                      aria-label="ຄົ້ນຫາລາຍການພິມ"
+                      style={{ ...COMPACT, paddingLeft: 30 }}
+                    />
+                  </div>
+                  {!shownBatch.length && (
+                    <div style={{ textAlign: "center", padding: "12px 8px", color: "var(--app-text-muted)", fontSize: "0.8rem" }}>
+                      {search ? "ບໍ່ພົບ" : listView === "today" ? "ມື້ນີ້ຍັງບໍ່ມີບິນ — ເບິ່ງ ທັງໝົດ" : "ຍັງບໍ່ມີບິນ"}
+                    </div>
+                  )}
                   <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 340, overflowY: "auto" }}>
-                    {batch.map((item, i) => {
+                    {shownBatch.map((item, i) => {
                       const sold = item.status === "sold";
                       const returned = item.status === "returned";
                       return (
@@ -953,6 +1052,16 @@ const PrintBill: React.FC = () => {
                             </div>
                           </div>
                           {item.printed && <IonIcon icon={checkmarkCircle} aria-label="ພິມແລ້ວ" style={{ color: "var(--app-success)", fontSize: 18, flexShrink: 0 }} />}
+                          <button
+                            className="print-icon-btn"
+                            title="ໃຊ້ ຊື່ · ເບີໂທ · ສາຂາ ນີ້ອີກ (ບິນໃໝ່)"
+                            aria-label="ໃຊ້ຂໍ້ມູນລູກຄ້ານີ້ອີກ"
+                            disabled={busy || saving || item.id === formId}
+                            onClick={() => reuseCustomer(item)}
+                            style={{ color: "var(--ion-color-primary)" }}
+                          >
+                            <IonIcon icon={copyOutline} />
+                          </button>
                           <button className="print-icon-btn" title="ແກ້ໄຂ" disabled={busy || saving || sold || returned} onClick={() => editBatchItem(item)}>
                             <IonIcon icon={createOutline} />
                           </button>
@@ -1474,6 +1583,16 @@ const PrintBill: React.FC = () => {
           { text: "ເອົາອອກ", handler: () => { clearPrinted(); } },
         ]}
         onDidDismiss={() => setConfirmClear(false)}
+      />
+      <IonAlert
+        isOpen={!!confirmReuse}
+        header="ໃຊ້ຂໍ້ມູນລູກຄ້ານີ້?"
+        message="ຂໍ້ມູນທີ່ກຳລັງກອກຢູ່ຈະຖືກລ້າງ (ຍັງບໍ່ໄດ້ບັນທຶກ) ແລ້ວໃສ່ ຊື່ · ເບີໂທ · ສາຂາ ຂອງບິນນີ້ແທນ"
+        buttons={[
+          { text: "ຍົກເລີກ", role: "cancel" },
+          { text: "ໃຊ້", handler: () => { if (confirmReuse) applyReuse(confirmReuse); } },
+        ]}
+        onDidDismiss={() => setConfirmReuse(null)}
       />
       <IonAlert
         isOpen={!!confirmRemove}

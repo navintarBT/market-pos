@@ -18,6 +18,8 @@ export interface BatchItem {
   code?: string;
   /** Once its barcode is scanned it's sold — and can't be changed any more (nor once returned). */
   status?: "pending" | "sold" | "returned";
+  createdAt?: Date;
+  printedAt?: Date;
 }
 
 const key = (templateId: string) => `print-batch-v1:${templateId}`;

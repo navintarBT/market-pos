@@ -378,6 +378,11 @@ const MainTabs: React.FC = () => {
             <IonLabel>ສິນຄ້າ</IonLabel>
             {alertCount > 0 && <IonBadge color="danger">{alertCount}</IonBadge>}
           </IonTabButton>
+          {/* One tap to printing labels (that page hides this bar and has its own way back). */}
+          <IonTabButton tab="print" href="/tabs/print">
+            <IonIcon icon={printOutline} />
+            <IonLabel>ພິມບິນ</IonLabel>
+          </IonTabButton>
           <IonTabButton tab="history" href="/tabs/history">
             <IonIcon icon={timeOutline} />
             <IonLabel>ປະຫວັດການຂາຍ</IonLabel>

@@ -114,6 +114,7 @@ import {
 import { buildTsplJob, pageHeightMm } from "../utils/printer/tspl";
 import { Collapsible, MmInput, RangeRow, SectionHeading, ToggleRow } from "../components/printUi";
 import ProductPickerModal from "../components/ProductPickerModal";
+import ShipmentDetail from "../components/ShipmentDetail";
 import TemplateEditor from "../components/TemplateEditor";
 import { cardStyle, fieldLabel } from "../components/printUiStyles";
 import "./PrintBill.css";
@@ -187,6 +188,8 @@ const PrintBill: React.FC = () => {
   const [listView, setListView] = useState<"today" | "all">("today");
   const [listSearch, setListSearch] = useState("");
   const [confirmReuse, setConfirmReuse] = useState<BatchItem | null>(null);
+  /** The list entry whose details are open — read live from the list, so it updates. */
+  const [detailId, setDetailId] = useState<string | null>(null);
   const formCardRef = useRef<HTMLDivElement>(null);
   const migrating = useRef(false);
   // A shipping label's products and barcode, while it's being filled in.
@@ -626,10 +629,10 @@ const PrintBill: React.FC = () => {
    * everything is printed, it prints the whole list again. Labels go out one
    * at a time, so if the printer stops halfway the list shows which made it.
    */
-  async function printBatch(viaSystem: boolean) {
+  async function printBatch(viaSystem: boolean, only?: BatchItem) {
     const template = activeTemplate;
     if (!template || saving) return;
-    if (formHasData && usesSale && !selectedSale) {
+    if (!only && formHasData && usesSale && !selectedSale) {
       setToast({ color: "medium", text: "ເລືອກບິນກ່ອນ" });
       return;
     }
@@ -648,13 +651,13 @@ const PrintBill: React.FC = () => {
       }
       // A label only prints once it's on record — its barcode has to scan.
       let fresh: BatchItem | null = null;
-      if (formHasData) {
+      if (!only && formHasData) {
         fresh = await saveForm();
         if (!fresh) return;
         resetForm();
       }
       const list = fresh ? [...batch.filter((i) => i.id !== fresh!.id), fresh] : batch;
-      const todo = list.some((i) => !i.printed) ? list.filter((i) => !i.printed) : list;
+      const todo = only ? [only] : list.some((i) => !i.printed) ? list.filter((i) => !i.printed) : list;
       total = todo.length;
       if (!total) return;
       await ensureFontsLoaded();
@@ -771,6 +774,9 @@ const PrintBill: React.FC = () => {
       </button>
     );
   }
+
+  /** Just this one label, straight from the list. */
+  const printOne = (item: BatchItem) => printBatch(!canPrintDirect, item);
 
   // Without Bluetooth/COM in this browser, the same button prints through the system dialog.
   const printMain = () => (batchMode ? printBatch(!canPrintDirect) : canPrintDirect ? printDirect(receipt) : printSystem());
@@ -1040,7 +1046,14 @@ const PrintBill: React.FC = () => {
                           border: `1px solid ${item.id === formId ? "var(--ion-color-primary)" : "var(--app-border)"}`,
                         }}>
                           <span style={{ fontWeight: 800, fontSize: "0.8rem", color: "var(--app-text-muted)", minWidth: 18 }}>{i + 1}</span>
-                          <div style={{ flex: 1, minWidth: 0, fontSize: "0.8rem", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            title="ເບິ່ງລາຍລະອຽດ"
+                            onClick={() => setDetailId(item.id)}
+                            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setDetailId(item.id); } }}
+                            style={{ flex: 1, minWidth: 0, fontSize: "0.8rem", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: "pointer" }}
+                          >
                             {customerFields.filter((f) => f !== roles.item).map((f) => item.fields[f]).filter(Boolean).join(" · ") || "—"}
                             {!!item.items?.length && (
                               <div style={{ fontSize: "0.7rem", fontWeight: 500, color: "var(--app-text-muted)", overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -1049,9 +1062,23 @@ const PrintBill: React.FC = () => {
                             )}
                             <div style={{ fontSize: "0.66rem", fontWeight: 600, color: returned ? "var(--app-danger)" : sold ? "var(--app-success)" : item.printed ? "var(--app-text-secondary)" : "var(--app-warning)" }}>
                               {item.code} · {returned ? "ຄືນເຄື່ອງແລ້ວ" : sold ? "ຂາຍແລ້ວ (ສະແກນແລ້ວ)" : item.printed ? "ພິມແລ້ວ" : "ຍັງບໍ່ພິມ"}
+                              <span style={{ color: "var(--app-text-muted)" }}> · ລາຍລະອຽດ ›</span>
                             </div>
                           </div>
-                          {item.printed && <IonIcon icon={checkmarkCircle} aria-label="ພິມແລ້ວ" style={{ color: "var(--app-success)", fontSize: 18, flexShrink: 0 }} />}
+                          {item.printed ? (
+                            <IonIcon icon={checkmarkCircle} aria-label="ພິມແລ້ວ" style={{ color: "var(--app-success)", fontSize: 18, flexShrink: 0 }} />
+                          ) : (
+                            <button
+                              className="print-icon-btn"
+                              title="ພິມສະເພາະບິນນີ້"
+                              aria-label="ພິມສະເພາະບິນນີ້"
+                              disabled={busy || saving || item.id === formId}
+                              onClick={() => printOne(item)}
+                              style={{ color: "#fff", background: "var(--ion-color-primary)", borderColor: "var(--ion-color-primary)" }}
+                            >
+                              <IonIcon icon={printOutline} />
+                            </button>
+                          )}
                           <button
                             className="print-icon-btn"
                             title="ໃຊ້ ຊື່ · ເບີໂທ · ສາຂາ ນີ້ອີກ (ບິນໃໝ່)"
@@ -1555,6 +1582,24 @@ const PrintBill: React.FC = () => {
           </div>
         </div>
       </IonFooter>
+
+      {(() => {
+        const shipment = detailId ? listed.find((x) => x.id === detailId) ?? null : null;
+        const entry = detailId ? batch.find((b) => b.id === detailId) ?? null : null;
+        return (
+          <ShipmentDetail
+            shipment={shipment}
+            onClose={() => setDetailId(null)}
+            onReuse={entry && entry.id !== formId ? () => { setDetailId(null); reuseCustomer(entry); } : undefined}
+            onEdit={entry && entry.status === "pending" && entry.id !== formId
+              ? () => { setDetailId(null); editBatchItem(entry); }
+              : undefined}
+            onPrint={entry && !entry.printed && entry.id !== formId && !busy
+              ? () => { setDetailId(null); printOne(entry); }
+              : undefined}
+          />
+        );
+      })()}
 
       <ProductPickerModal
         isOpen={pickerOpen}

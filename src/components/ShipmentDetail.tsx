@@ -9,7 +9,7 @@ import {
   IonTitle,
   IonToolbar,
 } from "@ionic/react";
-import { callOutline, carOutline, returnUpBackOutline, trashOutline } from "ionicons/icons";
+import { callOutline, carOutline, copyOutline, createOutline, printOutline, returnUpBackOutline, trashOutline } from "ionicons/icons";
 import type { Shipment } from "../data/types";
 import { fmtDate, fmtK, fmtTime } from "../utils/format";
 import { itemLabel, itemsTotal } from "../utils/shipment";
@@ -23,6 +23,11 @@ interface Props {
   onDelete?: (s: Shipment) => void;
   onCarrier?: (s: Shipment) => void;
   onReturn?: (s: Shipment) => void;
+  /** Print list: change the label (not sold yet) / start a new one for the same customer. */
+  onEdit?: (s: Shipment) => void;
+  onReuse?: (s: Shipment) => void;
+  /** Print list: print just this label. */
+  onPrint?: (s: Shipment) => void;
 }
 
 const STATUS = {
@@ -36,7 +41,7 @@ const sectionTitle: React.CSSProperties = { fontSize: "0.78rem", fontWeight: 800
 const row: React.CSSProperties = { display: "flex", justifyContent: "space-between", gap: 12, fontSize: "0.85rem", padding: "4px 0" };
 
 /** Everything about one shipping label — waiting to go out, sold, or taken back. */
-export default function ShipmentDetail({ shipment: s, onClose, onSell, onDelete, onCarrier, onReturn }: Props) {
+export default function ShipmentDetail({ shipment: s, onClose, onSell, onDelete, onCarrier, onReturn, onEdit, onReuse, onPrint }: Props) {
   const status = s ? STATUS[s.status] : STATUS.pending;
   const goods = s ? itemsTotal(s.items) : 0;
 
@@ -156,9 +161,27 @@ export default function ShipmentDetail({ shipment: s, onClose, onSell, onDelete,
         </IonContent>
       )}
 
-      {s && (onSell || onDelete || onCarrier || onReturn) && (
+      {s && (onSell || onDelete || onCarrier || onReturn || onEdit || onReuse || onPrint) && (
         <IonFooter>
-          <div style={{ display: "flex", gap: 8, padding: "10px 16px max(env(safe-area-inset-bottom), 10px)", background: "var(--ion-item-background, #fff)", borderTop: "1px solid var(--app-border)" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "10px 16px max(env(safe-area-inset-bottom), 10px)", background: "var(--ion-item-background, #fff)", borderTop: "1px solid var(--app-border)" }}>
+            {onReuse && (
+              <IonButton fill="outline" onClick={() => onReuse(s)} style={{ flex: 1, margin: 0, "--border-radius": "12px" }}>
+                <IonIcon slot="start" icon={copyOutline} />
+                ໃຊ້ຂໍ້ມູນນີ້ອີກ
+              </IonButton>
+            )}
+            {onEdit && (
+              <IonButton fill={onPrint ? "outline" : "solid"} onClick={() => onEdit(s)} style={{ flex: 1, margin: 0, "--border-radius": "12px" }}>
+                <IonIcon slot="start" icon={createOutline} />
+                ແກ້ໄຂ
+              </IonButton>
+            )}
+            {onPrint && (
+              <IonButton onClick={() => onPrint(s)} style={{ flexBasis: "100%", margin: 0, "--border-radius": "12px" }}>
+                <IonIcon slot="start" icon={printOutline} />
+                ພິມບິນນີ້
+              </IonButton>
+            )}
             {onDelete && (
               <IonButton fill="outline" color="danger" onClick={() => onDelete(s)} style={{ margin: 0, "--border-radius": "12px" }}>
                 <IonIcon slot="icon-only" icon={trashOutline} />

@@ -118,6 +118,23 @@ export default function ShipmentDetail({ shipment: s, onClose, onSell, onDelete,
                   <span>ລາຄາສິນຄ້າ</span><span>{fmtK(goods)} ກີບ</span>
                 </div>
               )}
+              {s.agentName && (
+                <div style={{ marginTop: 8, padding: "8px 10px", borderRadius: 10, background: "var(--app-accent-surface)", fontSize: "0.82rem" }}>
+                  <div style={{ fontWeight: 800 }}>🤝 ຕົວແທນ: {s.agentName}</div>
+                  <div style={row}><span>ລາຄາຕົວແທນ (ຮ້ານໄດ້)</span><b>{fmtK(goods)} ກີບ</b></div>
+                  <div style={row}>
+                    <span>{s.cod - goods < 0 ? "ຕົວແທນຕ້ອງຈ່າຍຮ້ານ" : "ຄືນຕົວແທນ"}</span>
+                    <b style={{ color: s.cod - goods < 0 ? "var(--app-danger)" : "var(--ion-color-primary)" }}>{fmtK(Math.abs(s.cod - goods))} ກີບ</b>
+                  </div>
+                  {s.status === "sold" && s.agentShare != null && s.agentShare !== 0 && (
+                    <div style={{ fontSize: "0.75rem", fontWeight: 700, color: s.agentPaid ? "var(--app-success)" : "var(--app-warning)" }}>
+                      {s.agentPaid
+                        ? `✓ ຈ່າຍແລ້ວ${s.agentPaidAt ? ` ${when(s.agentPaidAt)}` : ""}${s.agentPaidByName ? ` · ${s.agentPaidByName}` : ""}`
+                        : "ຍັງບໍ່ໄດ້ຈ່າຍ"}
+                    </div>
+                  )}
+                </div>
+              )}
               <div style={{ ...row, fontSize: "1rem", fontWeight: 800, marginTop: 4 }}>
                 <span>{s.cod > 0 ? "COD (ເກັບປາຍທາງ)" : "ຊຳລະແລ້ວ (ໂອນ)"}</span>
                 <span style={{ color: "var(--ion-color-primary)", textDecoration: s.status === "returned" ? "line-through" : undefined }}>

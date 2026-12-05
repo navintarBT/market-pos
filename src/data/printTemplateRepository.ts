@@ -18,6 +18,8 @@ export async function getTemplates(shopId: string): Promise<PrintTemplate[]> {
         heightMm: data.heightMm as number,
         mode: data.mode as PrintTemplate["mode"],
         elements: (data.elements ?? []) as PrintTemplate["elements"],
+        kind: data.kind === "agent" ? "agent" as const : "shop" as const,
+        agentName: data.kind === "agent" ? (data.agentName as string | undefined) || undefined : undefined,
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));

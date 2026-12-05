@@ -14,18 +14,20 @@ import {
   useIonViewWillEnter,
   useIonViewWillLeave,
 } from "@ionic/react";
-import { barcodeOutline, cameraOutline, carOutline, checkmarkDoneOutline, closeOutline, printOutline, returnUpBackOutline, timeOutline, trashOutline } from "ionicons/icons";
+import { barcodeOutline, cameraOutline, carOutline, checkmarkDoneOutline, closeOutline, peopleOutline, printOutline, returnUpBackOutline, timeOutline, trashOutline } from "ionicons/icons";
 import { useAuth } from "../context/AuthContext";
 import { StockError } from "../data/saleRepository";
 import {
   deleteShipment,
   findByCarrierCode,
+  getAgentPayables,
   getPendingShipments,
   getShipment,
   getSoldShipments,
   returnShipment,
   ScanError,
   sellShipment,
+  markAgentPaid,
   setCarrierCode,
 } from "../data/shipmentRepository";
 import type { Shipment } from "../data/types";
@@ -266,6 +268,16 @@ function ShipmentLine({ s, right, onOpen }: { s: Shipment; right?: React.ReactNo
             🚚 {s.carrierCode}
           </div>
         )}
+        {s.agentName && (
+          <div style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--ion-color-primary)" }}>
+            🤝 {s.agentName}
+            {s.agentShare != null && s.agentShare !== 0 && (
+              <span style={{ color: s.agentPaid ? "var(--app-success)" : "var(--app-warning)" }}>
+                {" "}· {s.agentShare < 0 ? "ຕົວແທນຄ້າງ" : "ຄືນ"} {fmtK(Math.abs(s.agentShare))}{s.agentPaid ? " ✓" : ""}
+              </span>
+            )}
+          </div>
+        )}
       </div>
       <div style={{ textAlign: "right", flexShrink: 0 }}>
         <div style={{ fontWeight: 800, fontSize: "0.85rem", textDecoration: s.status === "returned" ? "line-through" : undefined }}>
@@ -299,6 +311,11 @@ const ScanBills: React.FC = () => {
   const [fromDate, setFromDate] = useState(todayStr);
   const [toDate, setToDate] = useState(todayStr);
   const [loadingSold, setLoadingSold] = useState(false);
+  // Agents' part of the COD not handed over yet — for whoever sees the finances.
+  const canSeeMoney = role === "customer" || permissions.canViewFinance;
+  const [payables, setPayables] = useState<Shipment[]>([]);
+  const [openAgent, setOpenAgent] = useState<string | null>(null);
+  const [confirmPay, setConfirmPay] = useState<{ name: string; bills: Shipment[]; total: number } | null>(null);
   const [confirmSell, setConfirmSell] = useState<Shipment | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Shipment | null>(null);
   /** sell: scanning sells a label. return: scanning takes a sold one back (stock returns). */
@@ -336,13 +353,14 @@ const ScanBills: React.FC = () => {
       // Labels without products are kept too, but there's nothing to sell on them.
       setPending(p.filter((x) => x.items.length > 0));
       setSold(s);
+      if (canSeeMoney) setPayables(await getAgentPayables(shopId).catch(() => []));
     } catch (err) {
       setListError(errorText(err));
     } finally {
       setLoading(false);
       setLoadingSold(false);
     }
-  }, [shopId, fromDate, toDate]);
+  }, [shopId, fromDate, toDate, canSeeMoney]);
 
   useEffect(() => { loadLists(); }, [loadLists]);
   useIonViewWillEnter(() => {
@@ -584,6 +602,18 @@ const ScanBills: React.FC = () => {
     if (code.length >= SCAN_CODE_LENGTH) typedTimer.current = window.setTimeout(() => handleCode(code), 400);
   }
 
+  async function payAgent(bills: Shipment[]) {
+    if (!shopId) return;
+    try {
+      await markAgentPaid(shopId, bills.map((b) => b.id), { name: displayName });
+      setOpenAgent(null);
+      loadLists();
+    } catch (err) {
+      const denied = (err as { code?: string }).code === "permission-denied";
+      setResult({ tone: "danger", title: "ບັນທຶກບໍ່ໄດ້", detail: denied ? "ບໍ່ມີສິດເບິ່ງການເງິນ — ໃຫ້ເຈົ້າຂອງຮ້ານເຮັດ" : errorText(err) });
+    }
+  }
+
   async function remove(s: Shipment) {
     if (!shopId) return;
     try {
@@ -766,6 +796,49 @@ const ScanBills: React.FC = () => {
             )}
           </div>
 
+          {canSeeMoney && payables.length > 0 && (() => {
+            const byAgent = new Map<string, Shipment[]>();
+            for (const p of payables) byAgent.set(p.agentName ?? "—", [...(byAgent.get(p.agentName ?? "—") ?? []), p]);
+            return (
+              <div style={cardStyle}>
+                <SectionHeading icon={peopleOutline} label={`ຄ້າງຈ່າຍຕົວແທນ (${payables.length} ບິນ)`} />
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {Array.from(byAgent, ([name, bills]) => {
+                    const total = bills.reduce((n, b) => n + (b.agentShare ?? 0), 0);
+                    const open = openAgent === name;
+                    return (
+                      <div key={name} style={{ borderRadius: 12, border: "1px solid var(--app-border)", overflow: "hidden" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 10px", background: "var(--app-surface-alt)" }}>
+                          <button
+                            type="button"
+                            onClick={() => setOpenAgent(open ? null : name)}
+                            style={{ flex: 1, minWidth: 0, textAlign: "left", background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: "inherit", color: "var(--ion-text-color)" }}
+                          >
+                            <div style={{ fontWeight: 800, fontSize: "0.9rem" }}>🤝 {name} <span style={{ fontWeight: 600, fontSize: "0.75rem", color: "var(--app-text-muted)" }}>· {bills.length} ບິນ {open ? "▴" : "▾"}</span></div>
+                            <div style={{ fontSize: "0.8rem", fontWeight: 700, color: total < 0 ? "var(--app-danger)" : "var(--ion-color-primary)" }}>
+                              {total < 0 ? "ຕົວແທນຕ້ອງຈ່າຍຮ້ານ" : "ຮ້ານຕ້ອງຄືນຕົວແທນ"} {fmtK(Math.abs(total))} ກີບ
+                            </div>
+                          </button>
+                          <IonButton size="small" onClick={() => setConfirmPay({ name, bills, total })} style={{ margin: 0, "--border-radius": "10px" }}>
+                            {total < 0 ? "ຮັບແລ້ວ" : "ຈ່າຍແລ້ວ"}
+                          </IonButton>
+                        </div>
+                        {open && (
+                          <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: 8 }}>
+                            {bills.map((b) => <ShipmentLine key={b.id} s={b} onOpen={() => setDetail(b)} />)}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <div style={{ marginTop: 6, fontSize: "0.7rem", color: "var(--app-text-muted)", lineHeight: 1.45 }}>
+                  ສະເພາະບິນທີ່ສະແກນອອກແລ້ວ (ບິນທີ່ຄືນເຄື່ອງ ບໍ່ນັບ). ກົດ ຈ່າຍແລ້ວ ເມື່ອໂອນໃຫ້ຕົວແທນແລ້ວ
+                </div>
+              </div>
+            );
+          })()}
+
           <div style={cardStyle}>
             <SectionHeading
               icon={checkmarkDoneOutline}
@@ -853,6 +926,16 @@ const ScanBills: React.FC = () => {
         onReturn={detail?.status === "sold" && canDeleteAny
           ? (x) => { setDetail(null); asking.current = true; setConfirmReturn(x); }
           : undefined}
+      />
+      <IonAlert
+        isOpen={!!confirmPay}
+        header={confirmPay ? (confirmPay.total < 0 ? `ຮັບເງິນຈາກ ${confirmPay.name} ແລ້ວ?` : `ຈ່າຍໃຫ້ ${confirmPay.name} ແລ້ວ?`) : ""}
+        message={confirmPay ? `${fmtK(Math.abs(confirmPay.total))} ກີບ · ${confirmPay.bills.length} ບິນ — ຈະຖືກໝາຍວ່າ ຈ່າຍແລ້ວ` : ""}
+        buttons={[
+          { text: "ຍົກເລີກ", role: "cancel" },
+          { text: "ແມ່ນ", handler: () => { if (confirmPay) payAgent(confirmPay.bills); } },
+        ]}
+        onDidDismiss={() => setConfirmPay(null)}
       />
       <IonAlert
         isOpen={!!carrierEdit}

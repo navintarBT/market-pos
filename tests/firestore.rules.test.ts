@@ -401,6 +401,21 @@ describe("shipments", () => {
     await assertFails(updateDoc(doc(as("staff-a"), PATH), { carrierCode: "1", cod: 5 }));
   });
 
+  it("an agent is marked paid by the owner or finance staff only", async () => {
+    const SOLD = { ...PENDING, status: "sold", saleId: "s1", agentName: "ນ້ອຍ", agentShare: 500, agentPaid: false };
+    const PAID = { agentPaid: true, agentPaidAt: Timestamp.now(), agentPaidByName: "X" };
+    await seed(SOLD);
+    await assertFails(updateDoc(doc(as("staff-a"), PATH), PAID));
+    await assertSucceeds(updateDoc(doc(as("owner-a"), PATH), PAID));
+    await seed(SOLD);
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "shops/shop-a/users/staff-a2"), { permissions: { canViewFinance: true } });
+    });
+    await assertSucceeds(updateDoc(doc(as("staff-a2"), PATH), PAID));
+    // only those fields
+    await assertFails(updateDoc(doc(as("owner-a"), PATH), { agentPaid: true, agentShare: 0 }));
+  });
+
   it("another shop can't see or touch it", async () => {
     await seed(PENDING);
     const db = as("owner-b");

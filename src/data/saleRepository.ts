@@ -61,7 +61,10 @@ export async function writeSaleInTransaction(
   tx: Transaction,
   shopId: string,
   items: SaleItem[],
-  sale: { total: number; paymentType: Sale["paymentType"]; sellerUid: string; sellerName: string; shipmentId?: string },
+  sale: {
+    total: number; paymentType: Sale["paymentType"]; sellerUid: string; sellerName: string; shipmentId?: string;
+    codAmount?: number; agentName?: string; agentShare?: number;
+  },
   saleId = newSaleId(shopId),
 ): Promise<string> {
   // Already saved under this id (a second tap, a retry after a hang): it's

@@ -1,6 +1,6 @@
 /// <reference types="vitest/globals" />
 import type { SaleItem } from "../data/types";
-import { carrierCodeFromInput, itemsSummary, newScanCode, priceItemsToTotal, scanCodeFromInput } from "./shipment";
+import { agentSplit, carrierCodeFromInput, itemsSummary, newScanCode, priceItemsToTotal, scanCodeFromInput } from "./shipment";
 
 const item = (name: string, price: number, quantity: number, size = "", color = ""): SaleItem => ({
   productId: name, productName: name, variant: { size, color, stock: 9 }, quantity, originalPrice: price, unitPrice: price,
@@ -56,6 +56,19 @@ describe("priceItemsToTotal", () => {
   it("puts the rounding on the last line", () => {
     const out = priceItemsToTotal([item("a", 1000, 1), item("b", 1000, 1), item("c", 1000, 1)], 10000);
     expect(out.reduce((s, i) => s + i.unitPrice * i.quantity, 0)).toBe(10000);
+  });
+});
+
+describe("agentSplit", () => {
+  it("is your example: cost 1.000, agent price 1.500, COD 2.000", () => {
+    const a = { ...item("A", 1500, 1), costPrice: 1000, originalPrice: 1800 };
+    expect(agentSplit([a], 2000)).toEqual({ shop: 1500, agent: 500, cost: 1000 });
+  });
+  it("goes negative when the COD is below the agent's price (the agent owes the shop)", () => {
+    expect(agentSplit([item("A", 1500, 1)], 1200).agent).toBe(-300);
+  });
+  it("doesn't guess a cost it doesn't know", () => {
+    expect(agentSplit([item("A", 1500, 2)], 4000)).toEqual({ shop: 3000, agent: 1000, cost: null });
   });
 });
 

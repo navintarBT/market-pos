@@ -365,8 +365,15 @@ const TemplateEditor: React.FC<Props> = ({ isOpen, template, shopName, onDismiss
     setSaving(true);
     setError(null);
     try {
-      const id = await saveTemplate(shopId, { ...draft, name });
-      onSaved({ ...draft, name, id });
+      const agent = draft.kind === "agent";
+      const agentName = agent ? draft.agentName?.trim() : undefined;
+      if (agent && !agentName) {
+        setError("ໃສ່ຊື່ຕົວແທນ (ຜູ້ສົ່ງ) ສຳລັບບິນຕົວແທນ");
+        return;
+      }
+      const saved = { ...draft, name, kind: agent ? "agent" as const : "shop" as const, agentName };
+      const id = await saveTemplate(shopId, saved);
+      onSaved({ ...saved, id });
     } catch (err) {
       setError(err instanceof Error ? err.message : "ບັນທຶກບໍ່ສຳເລັດ");
     } finally {
@@ -579,6 +586,28 @@ const TemplateEditor: React.FC<Props> = ({ isOpen, template, shopName, onDismiss
                   <span style={fieldLabel}>ຊື່ເທມເພລດ</span>
                   <input className="print-bill-input" value={draft.name} onChange={(e) => setTemplate({ name: e.target.value })} />
                 </label>
+                <span style={{ ...fieldLabel, marginTop: 12 }}>ປະເພດບິນ</span>
+                <IonSegment
+                  value={draft.kind === "agent" ? "agent" : "shop"}
+                  onIonChange={(e) => setTemplate({ kind: e.detail.value === "agent" ? "agent" : "shop" })}
+                >
+                  <IonSegmentButton value="shop">🏪 ບິນຂອງຮ້ານ</IonSegmentButton>
+                  <IonSegmentButton value="agent">🤝 ບິນຕົວແທນ</IonSegmentButton>
+                </IonSegment>
+                {draft.kind === "agent" && (
+                  <label style={{ display: "block", marginTop: 10 }}>
+                    <span style={fieldLabel}>ຊື່ຕົວແທນ (ຜູ້ສົ່ງ)</span>
+                    <input
+                      className="print-bill-input"
+                      value={draft.agentName ?? ""}
+                      placeholder="ເຊັ່ນ ນ້ອຍ"
+                      onChange={(e) => setTemplate({ agentName: e.target.value })}
+                    />
+                    <span style={{ display: "block", marginTop: 4, fontSize: "0.72rem", color: "var(--app-text-muted)", lineHeight: 1.45 }}>
+                      ໃນບິນນີ້ ຜູ້ສົ່ງ = ຕົວແທນ (ໃສ່ຊື່/ເບີຂອງຕົວແທນໃນບິນ). ຕອນພິມ: ລາຄາສິນຄ້າ = ລາຄາຕົວແທນ (ຮ້ານໄດ້), COD ສ່ວນເກີນ = ຂອງຕົວແທນ
+                    </span>
+                  </label>
+                )}
                 <div className="tpl-chips" style={{ marginTop: 12 }}>
                   {PAPER_PRESETS.map((p) => (
                     <button

@@ -135,6 +135,11 @@ export interface Sale {
   createdAt: Date;
   sellerUid?: string;
   sellerName?: string;
+  /** Sold through an agent (ຕົວແທນຝາກສົ່ງ): total is the agent's price; the COD collected was this much… */
+  codAmount?: number;
+  agentName?: string;
+  /** …and this part of it is the agent's, owed back to them. */
+  agentShare?: number;
 }
 
 /**
@@ -168,6 +173,16 @@ export interface Shipment {
   returnedByName?: string;
   /** The shipping company's own barcode on the parcel — digits only. Scans for a return too. */
   carrierCode?: string;
+  /**
+   * Shipped for an agent: the items carry the agent's price (the shop's sale),
+   * the COD is what their customer pays, and the difference is the agent's.
+   */
+  agentName?: string;
+  /** Set when sold: COD − agent price — owed to the agent until paid. */
+  agentShare?: number;
+  agentPaid?: boolean;
+  agentPaidAt?: Date;
+  agentPaidByName?: string;
   /** In the print list (on every device). */
   listed: boolean;
   /** Times printed; 0 = saved but not printed yet. */
@@ -252,4 +267,12 @@ export interface PrintTemplate {
   heightMm: number;
   mode: "label" | "continuous";
   elements: TemplateElement[];
+  /**
+   * shop: the shop's own label. agent: an agent's label — the sender is the
+   * agent, and every label printed with it ships for them (Shipment.agentName):
+   * items at the agent's price, the rest of the COD theirs.
+   */
+  kind?: "shop" | "agent";
+  /** The agent (the label's sender) — agent templates only. */
+  agentName?: string;
 }

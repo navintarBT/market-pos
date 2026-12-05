@@ -20,6 +20,8 @@ export interface BatchItem {
   status?: "pending" | "sold" | "returned";
   createdAt?: Date;
   printedAt?: Date;
+  /** Shipped for an agent — see Shipment.agentName. */
+  agentName?: string;
 }
 
 const key = (templateId: string) => `print-batch-v1:${templateId}`;

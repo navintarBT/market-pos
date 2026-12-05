@@ -17,7 +17,7 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { db } from "../firebase";
-import { newScanCode, priceItemsToTotal } from "../utils/shipment";
+import { agentSplit, newScanCode, priceItemsToTotal } from "../utils/shipment";
 import { prepareStockRestore, writeSaleInTransaction } from "./saleRepository";
 import type { Sale, SaleItem, Shipment } from "./types";
 
@@ -37,6 +37,8 @@ export interface LabelDraft {
   items: SaleItem[];
   /** Only for templates that print a sale's data. */
   sale: Sale | null;
+  /** Shipped for an agent (their name); null = the shop's own customer. */
+  agentName: string | null;
 }
 
 /** Firestore rejects `undefined` anywhere in a document (e.g. a missing costPrice). */
@@ -52,6 +54,7 @@ function details(d: LabelDraft) {
     cod: d.cod,
     items: d.items,
     sale: d.sale, // its date becomes an ISO string — read back in fromDoc
+    agentName: d.agentName,
   });
 }
 
@@ -156,6 +159,11 @@ function fromDoc(snap: DocumentSnapshot): Shipment {
     returnedAt: d.returnedAt?.toDate?.(),
     returnedByName: d.returnedByName,
     carrierCode: d.carrierCode,
+    agentName: d.agentName || undefined,
+    agentShare: typeof d.agentShare === "number" ? d.agentShare : undefined,
+    agentPaid: d.agentPaid,
+    agentPaidAt: d.agentPaidAt?.toDate?.(),
+    agentPaidByName: d.agentPaidByName,
     listed: d.listed === true,
     // Labels from before printing was counted were all printed.
     printCount: typeof d.printCount === "number" ? d.printCount : 1,
@@ -194,9 +202,12 @@ export async function sellShipment(shopId: string, code: string, by: { uid: stri
     if (!shipment.items.length) throw new ScanError("no-items");
 
     const itemsTotal = shipment.items.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
-    const total = shipment.cod > 0 ? shipment.cod : itemsTotal;
+    // For an agent the shop sells at the agent's price (the items' prices);
+    // the rest of the COD is the agent's. Otherwise the COD is the sale.
+    const agent = shipment.agentName ? agentSplit(shipment.items, shipment.cod) : null;
+    const total = agent ? agent.shop : shipment.cod > 0 ? shipment.cod : itemsTotal;
     if (total <= 0) throw new ScanError("no-amount");
-    const items = priceItemsToTotal(shipment.items, total);
+    const items = agent ? shipment.items : priceItemsToTotal(shipment.items, total);
 
     const saleId = await writeSaleInTransaction(tx, shopId, plain(items), {
       total,
@@ -204,10 +215,15 @@ export async function sellShipment(shopId: string, code: string, by: { uid: stri
       sellerUid: shipment.createdByUid || by.uid,
       sellerName: shipment.createdByName || by.name,
       shipmentId: code,
+      ...(agent ? { codAmount: shipment.cod, agentName: shipment.agentName, agentShare: agent.agent } : {}),
     });
     const soldAt = Timestamp.now();
-    tx.update(ref, { status: "sold", saleId, soldAt, soldByUid: by.uid, soldByName: by.name });
-    return { kind: "sold", saleId, shipment: { ...shipment, status: "sold", saleId, soldAt: soldAt.toDate(), soldByName: by.name } };
+    const agentFields = agent ? { agentShare: agent.agent, agentPaid: agent.agent === 0 } : {};
+    tx.update(ref, { status: "sold", saleId, soldAt, soldByUid: by.uid, soldByName: by.name, ...agentFields });
+    return {
+      kind: "sold", saleId,
+      shipment: { ...shipment, status: "sold", saleId, soldAt: soldAt.toDate(), soldByName: by.name, ...agentFields },
+    };
   });
 }
 
@@ -280,6 +296,25 @@ export async function findByCarrierCode(shopId: string, carrierCode: string): Pr
   const rank = (s: Shipment) => (s.status === "sold" ? 0 : s.status === "pending" ? 1 : 2);
   return snap.docs.map(fromDoc).sort((a, b) =>
     rank(a) - rank(b) || (b.soldAt ?? b.createdAt).getTime() - (a.soldAt ?? a.createdAt).getTime());
+}
+
+/**
+ * Agents' money not handed over yet: sold labels whose COD part is the
+ * agent's (taken-back ones dropped — no money came in), oldest first.
+ */
+export async function getAgentPayables(shopId: string): Promise<Shipment[]> {
+  const snap = await getDocs(query(shipmentsCol(shopId), where("agentPaid", "==", false)));
+  return snap.docs.map(fromDoc)
+    .filter((s) => s.status === "sold" && (s.agentShare ?? 0) !== 0)
+    .sort((a, b) => (a.soldAt?.getTime() ?? 0) - (b.soldAt?.getTime() ?? 0));
+}
+
+/** The agent was paid (or paid up) for these labels. */
+export async function markAgentPaid(shopId: string, codes: string[], by: { name: string }): Promise<void> {
+  const batch = writeBatch(db);
+  const at = Timestamp.now();
+  for (const code of codes) batch.update(doc(shipmentsCol(shopId), code), { agentPaid: true, agentPaidAt: at, agentPaidByName: by.name });
+  await batch.commit();
 }
 
 export async function deleteShipment(shopId: string, code: string): Promise<void> {

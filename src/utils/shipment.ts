@@ -63,6 +63,21 @@ export function priceItemsToTotal(items: SaleItem[], total: number): SaleItem[] 
 
 export const itemsTotal = (items: SaleItem[]) => items.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
 
+/**
+ * A parcel sent for an agent: the items are priced at what the agent pays
+ * the shop — that's the shop's sale; whatever the COD collects above it is
+ * the agent's, to be paid back. (Below it, the agent owes the difference.)
+ */
+export function agentSplit(items: SaleItem[], cod: number): { shop: number; agent: number; cost: number | null } {
+  const shop = itemsTotal(items);
+  const known = items.every((i) => i.costPrice != null);
+  return {
+    shop,
+    agent: cod - shop,
+    cost: known ? items.reduce((s, i) => s + (i.costPrice ?? 0) * i.quantity, 0) : null,
+  };
+}
+
 /** "ເສື້ອ A (M/ແດງ)" — a set lists the size/colour picked for each piece. */
 export function itemLabel(i: SaleItem): string {
   const v = i.isBundle

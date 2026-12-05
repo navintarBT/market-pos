@@ -97,9 +97,16 @@ import {
   type PrintSettings,
   type WriteMode,
 } from "../utils/printer/settings";
-import { clearBatch, loadBatch, loadPinned, saveBatch, savePinned, type BatchItem } from "../utils/printer/batchStore";
+import {
+  clearBatch,
+  loadBatch,
+  loadPinned,
+  saveBatch,
+  savePinned,
+  type BatchItem,
+} from "../utils/printer/batchStore";
 import { fieldRole, fieldsByRole, isPhoneField, parseCustomerText, PHONE_MAX_DIGITS } from "../utils/printer/customerPaste";
-import { itemsSummary, itemsTotal, newScanCode } from "../utils/shipment";
+import { agentSplit, itemsSummary, itemsTotal, newScanCode } from "../utils/shipment";
 import { printViaSystem } from "../utils/printer/systemPrint";
 import { escPosTest, tsplTextTest } from "../utils/printer/testJobs";
 import {
@@ -135,8 +142,12 @@ function codFrom(fields: Record<string, string>, items: SaleItem[], roles: Roles
 }
 
 /** A label as it's saved online. */
-function labelDraft(templateId: string, fields: Record<string, string>, items: SaleItem[], sale: Sale | null, roles: Roles): LabelDraft {
+function labelDraft(
+  templateId: string, fields: Record<string, string>, items: SaleItem[], sale: Sale | null, roles: Roles,
+  agentName: string | null = null,
+): LabelDraft {
   return {
+    agentName,
     templateId,
     fields,
     customerName: roles.name ? fields[roles.name] ?? "" : "",
@@ -147,6 +158,9 @@ function labelDraft(templateId: string, fields: Record<string, string>, items: S
     sale,
   };
 }
+
+/** An agent bill saved without the agent's name. */
+const UNNAMED_AGENT = "ຕົວແທນ";
 
 /** The fill-in form packs label and box on one row — tighter boxes to match. */
 const COMPACT: React.CSSProperties = { padding: "7px 9px", fontSize: "0.88rem" };
@@ -263,6 +277,10 @@ const PrintBill: React.FC = () => {
   /** What changes from customer to customer — everything not remembered. */
   const customerFields = fields.some((f) => !pinnedSet.has(f)) ? fields.filter((f) => !pinnedSet.has(f)) : fields;
   const usesScan = activeTemplate ? templateUsesScanCode(activeTemplate) : false;
+  // An agent's template: every label printed with it ships for that agent —
+  // items at the agent's price, the rest of the COD theirs.
+  const templateAgent = activeTemplate?.kind === "agent" ? activeTemplate.agentName?.trim() || UNNAMED_AGENT : "";
+  const agentActive = !!templateAgent;
   const showProducts = !!activeTemplate && (!!roles.item || usesScan);
   const canPaste = !!(roles.name || roles.phone || roles.branch || roles.cod);
   const scanCode = formCode ?? undefined;
@@ -399,6 +417,7 @@ const PrintBill: React.FC = () => {
       .map((s) => ({
         id: s.id, code: s.id, fields: s.fields, sale: s.sale, items: s.items,
         printed: s.printCount > 0, status: s.status, createdAt: s.createdAt, printedAt: s.printedAt,
+        agentName: s.agentName,
       })),
     [listed, tplId],
   );
@@ -422,7 +441,7 @@ const PrintBill: React.FC = () => {
     (async () => {
       try {
         for (const item of loadBatch(tplId)) {
-          await createLabel(shopId, labelDraft(tplId, item.fields, item.items ?? [], item.sale, r), {
+          await createLabel(shopId, labelDraft(tplId, item.fields, item.items ?? [], item.sale, r, item.agentName ?? null), {
             code: item.code ?? newScanCode(),
             by: { uid: user.uid, name: displayName },
             legacyId: item.id,
@@ -527,9 +546,12 @@ const PrintBill: React.FC = () => {
       setToast({ color: "medium", text: "ເລືອກບິນກ່ອນ" });
       return null;
     }
+    // The agent's name is optional: without one the bill still splits the
+    // money, and owed amounts gather under a plain "ຕົວແທນ".
+    const agent = templateAgent;
     const values = Object.fromEntries(fields.map((f) => [f, (fieldValues[f] ?? "").trim()]).filter(([, v]) => v));
     const sale = usesSale ? selectedSale : null;
-    const draft = labelDraft(tplId, values, formItems, sale, roles);
+    const draft = labelDraft(tplId, values, formItems, sale, roles, agent || null);
     setSaving(true);
     try {
       let code: string;
@@ -539,7 +561,7 @@ const PrintBill: React.FC = () => {
       } else {
         code = await createLabel(shopId, draft, { code: formCode ?? newScanCode(), by: { uid: user.uid, name: displayName } });
       }
-      return { id: code, code, fields: values, sale, items: formItems, printed: false, status: "pending" };
+      return { id: code, code, fields: values, sale, items: formItems, printed: false, status: "pending", agentName: agent || undefined };
     } catch (err) {
       setToast({ color: "danger", text: `ບັນທຶກບິນບໍ່ສຳເລັດ — ${errorText(err)}` });
       return null;
@@ -684,6 +706,13 @@ const PrintBill: React.FC = () => {
       setBatchProgress(null);
     }
   }
+
+  // ── Agent split for the form ──
+  const typedCod = roles.cod ? (fieldValues[roles.cod] ?? "").replace(/\D/g, "") : "";
+  const formCod = typedCod ? Number(typedCod) : itemsTotal(formItems);
+  const split = agentSplit(formItems, formCod);
+  // COD above what the products cost, not marked as an agent's: likely forgotten.
+  const looksLikeAgent = !agentActive && formItems.length > 0 && !!typedCod && split.agent > 0;
 
   // What the list shows: today's labels — and any still waiting to print, so
   // none gets forgotten — or all; then narrowed by name or phone.
@@ -853,7 +882,7 @@ const PrintBill: React.FC = () => {
                             color: active ? "#fff" : "var(--ion-text-color)",
                           }}
                         >
-                          {t.name}
+                          {"kind" in t && t.kind === "agent" ? "🤝 " : ""}{t.name}
                         </button>
                       );
                     })}
@@ -960,6 +989,52 @@ const PrintBill: React.FC = () => {
                       </>
                     )}
                   </div>
+                  {showProducts && (
+                    <div style={{ marginTop: 8 }}>
+                      {agentActive && (
+                        <div style={{ padding: 10, borderRadius: 12, background: "var(--app-accent-surface)", border: "1px solid var(--app-border)" }}>
+                          <div style={{ fontSize: "0.85rem", fontWeight: 800, color: "var(--ion-color-primary)" }}>
+                            🤝 ບິນຕົວແທນ: {templateAgent}
+                          </div>
+                          <div style={{ fontSize: "0.72rem", color: "var(--app-text-muted)" }}>
+                            ລາຄາສິນຄ້າ = ລາຄາຕົວແທນ (ຮ້ານໄດ້) · COD = ທີ່ລູກຄ້າຈ່າຍ
+                          </div>
+                          {formItems.length > 0 ? (
+                            <div style={{ marginTop: 8, fontSize: "0.8rem", lineHeight: 1.7 }}>
+                              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                                <span>ລາຄາຕົວແທນ (ຮ້ານໄດ້)</span>
+                                <b>{fmtK(split.shop)}{split.cost != null ? <span style={{ fontWeight: 600, color: "var(--app-success)" }}> · ກຳໄລ {fmtK(split.shop - split.cost)}</span> : null}</b>
+                              </div>
+                              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                                <span>COD ເກັບລູກຄ້າ</span><b>{fmtK(formCod)}</b>
+                              </div>
+                              <div style={{ display: "flex", justifyContent: "space-between", color: split.agent < 0 ? "var(--app-danger)" : "var(--ion-color-primary)" }}>
+                                <span>{split.agent < 0 ? "ຕົວແທນຕ້ອງຈ່າຍຮ້ານ" : "ຄືນຕົວແທນ"}</span>
+                                <b>{fmtK(Math.abs(split.agent))}</b>
+                              </div>
+                              {!roles.cod && (
+                                <div style={{ fontSize: "0.7rem", color: "var(--app-warning)" }}>ເທມເພລດນີ້ບໍ່ມີຊ່ອງ COD — COD ຈະເທົ່າກັບລາຄາສິນຄ້າ</div>
+                              )}
+                            </div>
+                          ) : (
+                            <div style={{ marginTop: 6, fontSize: "0.72rem", color: "var(--app-text-muted)" }}>
+                              ເລືອກສິນຄ້າ ແລ້ວແກ້ລາຄາເປັນລາຄາຕົວແທນ, ຈາກນັ້ນໃສ່ COD ທີ່ຕົວແທນເກັບຈາກລູກຄ້າ
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      {looksLikeAgent && (
+                        <div style={{
+                          display: "flex", alignItems: "center", gap: 8, marginTop: 8, padding: "8px 10px", borderRadius: 12,
+                          background: "var(--app-warning-surface)", color: "var(--app-warning)", fontSize: "0.78rem", fontWeight: 600, lineHeight: 1.45,
+                        }}>
+                          <span style={{ flex: 1 }}>
+                            COD ສູງກວ່າລາຄາສິນຄ້າ {fmtK(split.agent)} — ຖ້າເປັນບິນຕົວແທນ ໃຫ້ໃຊ້ເທມເພລດ 🤝 ຂອງຕົວແທນ (ບໍ່ດັ່ງນັ້ນ ຍອດຂາຍ = COD)
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {showProducts && !formItems.length && formHasData && (
                     <div style={{ marginTop: 6, fontSize: "0.7rem", color: "var(--app-warning)", fontWeight: 600, lineHeight: 1.45 }}>
                       ຍັງບໍ່ໄດ້ເລືອກສິນຄ້າ — ສະແກນບິນນີ້ແລ້ວຈະບໍ່ຕັດສະຕັອກ
@@ -1062,6 +1137,7 @@ const PrintBill: React.FC = () => {
                             )}
                             <div style={{ fontSize: "0.66rem", fontWeight: 600, color: returned ? "var(--app-danger)" : sold ? "var(--app-success)" : item.printed ? "var(--app-text-secondary)" : "var(--app-warning)" }}>
                               {item.code} · {returned ? "ຄືນເຄື່ອງແລ້ວ" : sold ? "ຂາຍແລ້ວ (ສະແກນແລ້ວ)" : item.printed ? "ພິມແລ້ວ" : "ຍັງບໍ່ພິມ"}
+                              {item.agentName && <span style={{ color: "var(--ion-color-primary)" }}> · 🤝 {item.agentName}</span>}
                               <span style={{ color: "var(--app-text-muted)" }}> · ລາຍລະອຽດ ›</span>
                             </div>
                           </div>

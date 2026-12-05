@@ -269,6 +269,12 @@ service cloud.firestore {
           // list — and the shipping company's barcode, also once it's sold.
           // Nothing else changes after a sale.
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['listed', 'printedAt', 'printCount', 'carrierCode'])
+          // The agent got their part of the COD (ScanBills, ຄ້າງຈ່າຍຕົວແທນ):
+          // money matters — the owner, or staff who see the finances.
+          || (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['agentPaid', 'agentPaidAt', 'agentPaidByName'])
+            && (isShopOwner(shopId) || hasStaffPermission(shopId, 'canViewFinance'))
+          )
           // The parcel came back (ScanBills, return mode): sold → returned,
           // once, by whoever may cancel sales — the sale is deleted and the
           // stock restored in the same transaction.

@@ -40,6 +40,17 @@ const chip = (active: boolean): React.CSSProperties => ({
   color: active ? "#fff" : "var(--ion-text-color)",
 });
 
+/** The category filter — lighter than the status chips above it. */
+const subChip = (active: boolean): React.CSSProperties => ({
+  flexShrink: 0, padding: "4px 12px", borderRadius: 20, cursor: "pointer", fontFamily: "inherit",
+  fontWeight: 700, fontSize: "0.74rem",
+  border: `1.5px solid ${active ? "var(--ion-color-primary)" : "var(--app-border)"}`,
+  background: active ? "var(--app-accent-surface)" : "transparent",
+  color: active ? "var(--ion-color-primary)" : "var(--app-text-secondary)",
+});
+
+const NO_CATEGORY = "__none__";
+
 const numBox: React.CSSProperties = {
   width: "100%", boxSizing: "border-box", padding: "9px 10px", borderRadius: 10,
   border: "1.5px solid var(--app-border)", background: "var(--app-surface)", color: "var(--ion-text-color)",
@@ -57,6 +68,7 @@ const CatalogModal: React.FC<Props> = ({ isOpen, shopId, shops, canViewFinance, 
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [category, setCategory] = useState("all");
   const [deleteFor, setDeleteFor] = useState<CatalogItem | null>(null);
 
   // adding to this shop
@@ -122,17 +134,26 @@ const CatalogModal: React.FC<Props> = ({ isOpen, shopId, shops, canViewFinance, 
     }
   }
 
-  const counts = useMemo(() => {
-    const here = items.filter((i) => liveIn(i, shopId)).length;
-    return { all: items.length, here, missing: items.length - here };
-  }, [items, shopId]);
+  const categories = useMemo(
+    () => [...new Set(items.map((i) => i.canonical.category).filter((c): c is string => !!c))].sort((a, b) => a.localeCompare(b)),
+    [items],
+  );
+  const hasUncategorised = items.some((i) => !i.canonical.category);
 
+  // search and category first — the status chips count what's left
   const q = search.trim().toLowerCase();
-  const shown = items.filter((i) => {
+  const narrowed = items.filter((i) => {
     if (q && !i.canonical.name.toLowerCase().includes(q)) return false;
+    if (category === NO_CATEGORY ? !!i.canonical.category : category !== "all" && i.canonical.category !== category) return false;
+    return true;
+  });
+  const hereCount = narrowed.filter((i) => liveIn(i, shopId)).length;
+  const counts = { all: narrowed.length, here: hereCount, missing: narrowed.length - hereCount };
+  const shown = narrowed.filter((i) => {
     const here = !!liveIn(i, shopId);
     return filter === "all" || (filter === "here" ? here : !here);
   });
+  const filtering = category !== "all" || !!q;
 
   const stockLeft = (item: CatalogItem) =>
     item.members
@@ -163,6 +184,19 @@ const CatalogModal: React.FC<Props> = ({ isOpen, shopId, shops, canViewFinance, 
             <button onClick={() => setFilter("missing")} style={chip(filter === "missing")}>ຍັງບໍ່ມີໃນຮ້ານນີ້ ({counts.missing})</button>
             <button onClick={() => setFilter("here")} style={chip(filter === "here")}>ມີແລ້ວ ({counts.here})</button>
           </div>
+          {(categories.length > 0 || hasUncategorised) && (
+            <div style={{ display: "flex", gap: 6, overflowX: "auto", marginTop: 8, scrollbarWidth: "none", alignItems: "center" }}>
+              <span style={{ flexShrink: 0, fontSize: "0.72rem", fontWeight: 700, color: "var(--app-text-muted)" }}>ໝວດ</span>
+              <button onClick={() => setCategory("all")} style={subChip(category === "all")}>ທັງໝົດ</button>
+              {categories.map((c) => (
+                <button key={c} onClick={() => setCategory(c)} style={subChip(category === c)}>{c}</button>
+              ))}
+              {hasUncategorised && (
+                <button onClick={() => setCategory(NO_CATEGORY)} style={subChip(category === NO_CATEGORY)}>ບໍ່ມີໝວດ</button>
+              )}
+            </div>
+          )}
+
         </div>
       </IonHeader>
 
@@ -176,7 +210,21 @@ const CatalogModal: React.FC<Props> = ({ isOpen, shopId, shops, canViewFinance, 
             <IonSpinner name="crescent" color="primary" />
           </div>
         ) : !shown.length ? (
-          <EmptyState icon="🔍" title={items.length ? "ບໍ່ພົບສິນຄ້າ" : "ຍັງບໍ່ມີສິນຄ້າ"} />
+          <>
+            <EmptyState icon="🔍" title={items.length ? "ບໍ່ພົບສິນຄ້າ" : "ຍັງບໍ່ມີສິນຄ້າ"} />
+            {filtering && (
+              <div style={{ display: "flex", justifyContent: "center" }}>
+                <IonButton
+                  fill="outline"
+                  size="small"
+                  onClick={() => { setSearch(""); setCategory("all"); setFilter("all"); }}
+                  style={{ "--border-radius": "10px" }}
+                >
+                  ລ້າງຕົວກອງ
+                </IonButton>
+              </div>
+            )}
+          </>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: "10px 12px 24px" }}>
             {shown.map((item) => {

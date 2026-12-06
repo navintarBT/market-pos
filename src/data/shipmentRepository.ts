@@ -18,6 +18,7 @@ import {
 } from "firebase/firestore";
 import { db } from "../firebase";
 import { agentSplit, newScanCode, priceItemsToTotal } from "../utils/shipment";
+import { returnLines } from "../utils/returnLines";
 import { prepareStockRestore, writeSaleInTransaction } from "./saleRepository";
 import type { Sale, SaleItem, Shipment } from "./types";
 
@@ -255,11 +256,13 @@ export type ReturnOutcome =
   | { kind: "not-sold"; shipment: Shipment };
 
 /**
- * The parcel came back: what sold on it goes back into stock and the sale is
- * cancelled — the same as "ຍົກເລີກການຂາຍ (ຄືນສະຕັອກ)" in the sales history —
- * and the label is marked returned. One transaction, so it can't happen twice.
- * If the sale was already cancelled in the history (stock back then), only
- * the label is marked.
+ * The parcel came back: what sold on it goes back into stock and is recorded
+ * as returned — entries in ປະຫວັດການຕີກັບ, as ຕີກັບສິນຄ້າ does (paid by COD
+ * if the sale was) — and the label is marked returned. The sale stays; the
+ * entries cancel it on the day it came back (summary, COD still to collect).
+ * One transaction, so it can't happen twice. If the sale was already
+ * cancelled in the history (stock back then), only the label is marked.
+ * Undo: delete one of its entries in ປະຫວັດການຕີກັບ (undoShipmentReturn).
  */
 export async function returnShipment(shopId: string, code: string, by: { uid: string; name: string }): Promise<ReturnOutcome> {
   if (!navigator.onLine) throw new ScanError("offline");
@@ -273,13 +276,24 @@ export async function returnShipment(shopId: string, code: string, by: { uid: st
 
     const saleRef = shipment.saleId ? doc(db, "shops", shopId, "sales", shipment.saleId) : null;
     const saleSnap = saleRef ? await tx.get(saleRef) : null;
-    const restore = saleSnap?.exists()
-      ? await prepareStockRestore(tx, shopId, (saleSnap.data().items ?? []) as SaleItem[])
-      : null;
+    const sale = saleSnap?.exists() ? saleSnap.data() : null;
+    const items = (sale?.items ?? []) as SaleItem[];
+    const restore = sale ? await prepareStockRestore(tx, shopId, items) : null;
 
     restore?.();
-    if (saleRef && saleSnap?.exists()) tx.delete(saleRef);
     const returnedAt = Timestamp.now();
+    if (sale) {
+      const paymentType = sale.paymentType === "cod" ? "cod" : sale.paymentType === "cash" ? "cash" : "transfer";
+      for (const line of returnLines(items, Number(sale.total) || 0)) {
+        tx.set(doc(collection(db, "shops", shopId, "returns")), {
+          ...line,
+          paymentType,
+          createdAt: returnedAt,
+          shipmentCode: code,
+          saleId: shipment.saleId,
+        });
+      }
+    }
     tx.update(ref, { status: "returned", returnedAt, returnedByUid: by.uid, returnedByName: by.name });
     return { kind: "returned", shipment: { ...shipment, status: "returned", returnedAt: returnedAt.toDate(), returnedByName: by.name } };
   });

@@ -298,6 +298,8 @@ function ShipmentLine({ s, right, onOpen }: { s: Shipment; right?: React.ReactNo
 const ScanBills: React.FC = () => {
   const { shopId, user, displayName, role, permissions } = useAuth();
   const canDeleteAny = role === "customer" || permissions.canDeleteSales;
+  // Taking a parcel back is a return (ຕີກັບສິນຄ້າ) — the same people may do it.
+  const canReturn = role === "customer" || permissions.canManageProducts;
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ResultView | null>(null);
@@ -539,7 +541,7 @@ const ScanBills: React.FC = () => {
         setResult({
           tone: "success",
           title: "ຄືນເຄື່ອງແລ້ວ ✓ ສິນຄ້າກັບເຂົ້າສະຕັອກ",
-          detail: `ຍົກເລີກການຂາຍ${s.cod > 0 ? ` COD ${fmtK(s.cod)} ກີບ` : ""}${s.customerName ? ` · ${s.customerName}` : ""}`,
+          detail: `ບັນທຶກໃນ ປະຫວັດການຕີກັບ${s.cod > 0 ? ` · COD ${fmtK(s.cod)} ກີບ` : ""}${s.customerName ? ` · ${s.customerName}` : ""}`,
           shipment: out.shipment,
         });
         feedback(true);
@@ -557,7 +559,7 @@ const ScanBills: React.FC = () => {
       setResult({
         tone: "danger",
         title: "ຄືນເຄື່ອງບໍ່ໄດ້",
-        detail: denied ? "ບໍ່ມີສິດຍົກເລີກການຂາຍ — ໃຫ້ເຈົ້າຂອງຮ້ານເຮັດ" : scanErrorText(err, s.id),
+        detail: denied ? "ບໍ່ມີສິດຕີກັບສິນຄ້າ — ໃຫ້ເຈົ້າຂອງຮ້ານເຮັດ" : scanErrorText(err, s.id),
       });
       feedback(false);
     } finally {
@@ -651,7 +653,7 @@ const ScanBills: React.FC = () => {
       <IonContent onPointerDown={unlockAudio}>
         <div style={{ padding: "16px 16px 28px", maxWidth: 720, margin: "0 auto" }}>
           <div style={{ ...cardStyle, border: returning ? "2px solid var(--app-danger)" : undefined }}>
-            {canDeleteAny && (
+            {canReturn && (
               <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
                 {([
                   { id: "sell", label: "ສະແກນຂາຍ", icon: barcodeOutline, color: "var(--ion-color-primary)" },
@@ -882,7 +884,7 @@ const ScanBills: React.FC = () => {
                         >
                           <IonIcon icon={carOutline} />
                         </button>
-                        {canDeleteAny && (
+                        {canReturn && (
                           <button
                             className="print-icon-btn"
                             title="ຄືນເຄື່ອງ (ຄືນສະຕັອກ)"
@@ -923,7 +925,7 @@ const ScanBills: React.FC = () => {
           ? (x) => { setDetail(null); setConfirmDelete(x); }
           : undefined}
         onCarrier={detail?.status === "sold" ? (x) => { setDetail(null); setCarrierEdit(x); } : undefined}
-        onReturn={detail?.status === "sold" && canDeleteAny
+        onReturn={detail?.status === "sold" && canReturn
           ? (x) => { setDetail(null); asking.current = true; setConfirmReturn(x); }
           : undefined}
       />
@@ -953,7 +955,7 @@ const ScanBills: React.FC = () => {
         isOpen={!!confirmReturn}
         header="ຕ້ອງການຄືນເຄື່ອງບິນນີ້ບໍ່?"
         message={confirmReturn
-          ? `${confirmReturn.customerName || confirmReturn.id} · ${itemsSummary(confirmReturn.items)}${confirmReturn.cod > 0 ? ` · COD ${fmtK(confirmReturn.cod)}` : ""} — ສິນຄ້າຈະກັບເຂົ້າສະຕັອກ ແລະ ຍົກເລີກການຂາຍ`
+          ? `${confirmReturn.customerName || confirmReturn.id} · ${itemsSummary(confirmReturn.items)}${confirmReturn.cod > 0 ? ` · COD ${fmtK(confirmReturn.cod)}` : ""} — ສິນຄ້າຈະກັບເຂົ້າສະຕັອກ ແລະ ບັນທຶກເປັນການຕີກັບ`
           : ""}
         buttons={[
           { text: "ບໍ່", role: "cancel" },

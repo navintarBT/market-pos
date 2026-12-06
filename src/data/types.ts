@@ -16,6 +16,9 @@ export interface ReturnRecord {
   sellingPrice: number;
   paymentType?: "cash" | "transfer" | "cod";
   createdAt: Date;
+  /** A parcel that came back (ScanBills): its bill, and the sale it cancels. */
+  shipmentCode?: string;
+  saleId?: string;
 }
 
 export interface ProductVariant {
@@ -149,6 +152,8 @@ export interface Sale {
   agentName?: string;
   /** …and this part of it is the agent's, owed back to them. */
   agentShare?: number;
+  /** Sold by scanning a label (ScanBills): that label's code. */
+  shipmentId?: string;
 }
 
 /**

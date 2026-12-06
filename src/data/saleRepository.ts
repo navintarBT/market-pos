@@ -15,6 +15,25 @@ import {
 import { db } from "../firebase";
 import type { Sale, SaleItem } from "./types";
 
+/**
+ * A parcel that came back keeps its sale; entries in ປະຫວັດການຕີກັບ cancel it.
+ * Changing or deleting that sale would then count the return twice (stock and
+ * money), so it's refused until the return is undone there.
+ */
+export class ReturnedSaleError extends Error {
+  constructor() {
+    super("ບິນນີ້ຄືນເຄື່ອງແລ້ວ — ລຶບລາຍການຂອງບິນນີ້ໃນ ປະຫວັດການຕີກັບ ກ່ອນ ຈຶ່ງແກ້ການຂາຍນີ້ໄດ້");
+    this.name = "ReturnedSaleError";
+  }
+}
+
+async function assertNotReturned(tx: Transaction, shopId: string, sale: Record<string, unknown> | undefined): Promise<void> {
+  const code = sale?.shipmentId as string | undefined;
+  if (!code) return;
+  const ship = await tx.get(doc(db, "shops", shopId, "shipments", code));
+  if (ship.exists() && ship.data().status === "returned") throw new ReturnedSaleError();
+}
+
 interface StockChange {
   productId: string;
   size: string;
@@ -271,17 +290,28 @@ export async function getCodSales(shopId: string): Promise<Sale[]> {
  * as-is, leaving stock untouched (e.g. fixing a duplicate/mistaken record).
  */
 export async function deleteSale(shopId: string, sale: Sale, restoreStock = true): Promise<void> {
+  const saleRef = doc(salesCol(shopId), sale.id);
   if (!restoreStock) {
-    await deleteDoc(doc(salesCol(shopId), sale.id));
+    if (!sale.shipmentId) {
+      await deleteDoc(saleRef);
+      return;
+    }
+    // a scanned bill's sale: not once its parcel came back
+    await runTransaction(db, async (tx) => {
+      const saleSnap = await tx.get(saleRef);
+      if (!saleSnap.exists()) return;
+      await assertNotReturned(tx, shopId, saleSnap.data());
+      tx.delete(saleRef);
+    });
     return;
   }
-  const saleRef = doc(salesCol(shopId), sale.id);
   await runTransaction(db, async (tx) => {
     // Re-read the sale itself inside the transaction — restoring stock based on the
     // caller's (possibly stale) in-memory copy risks double-restoring items that a
     // concurrent edit (e.g. removeItemFromSale) already restored and removed.
     const saleSnap = await tx.get(saleRef);
     if (!saleSnap.exists()) return; // already deleted by someone else — nothing to do
+    await assertNotReturned(tx, shopId, saleSnap.data());
     const restore = await prepareStockRestore(tx, shopId, (saleSnap.data().items ?? []) as SaleItem[]);
     restore();
     tx.delete(saleRef);
@@ -295,6 +325,14 @@ export async function deleteSale(shopId: string, sale: Sale, restoreStock = true
  * Products deleted since are skipped.
  */
 export async function prepareStockRestore(tx: Transaction, shopId: string, items: SaleItem[]): Promise<() => void> {
+  return prepareStockChange(tx, shopId, items, 1);
+}
+
+/**
+ * Like prepareStockRestore, either way: +1 puts the items back on the shelf,
+ * -1 takes them off again (never below 0) — e.g. undoing a parcel's return.
+ */
+export async function prepareStockChange(tx: Transaction, shopId: string, items: SaleItem[], sign: 1 | -1): Promise<() => void> {
   const byProduct = new Map<string, StockChange[]>();
   for (const ch of buildStockChanges(items)) {
     const arr = byProduct.get(ch.productId) ?? [];
@@ -316,7 +354,7 @@ export async function prepareStockRestore(tx: Transaction, shopId: string, items
       for (const ch of productChanges) {
         const idx = variants.findIndex((v) => v.size === ch.size && v.color === ch.color);
         if (idx !== -1) {
-          variants[idx] = { ...variants[idx], stock: variants[idx].stock + ch.qty };
+          variants[idx] = { ...variants[idx], stock: Math.max(0, variants[idx].stock + sign * ch.qty) };
         }
       }
       tx.update(doc(productsCol(shopId), productId), { variants });
@@ -343,6 +381,7 @@ export async function removeItemFromSale(
     // otherwise a concurrent edit can be silently overwritten or stock double-restored.
     const saleSnap = await tx.get(saleRef);
     if (!saleSnap.exists()) return null; // already deleted by someone else
+    await assertNotReturned(tx, shopId, saleSnap.data());
     const freshItems = (saleSnap.data().items ?? []) as SaleItem[];
     const item = freshItems[itemIndex];
     if (!item) return { ...sale, items: freshItems };
@@ -409,6 +448,7 @@ export async function updateItemPrice(
   return runTransaction<Sale | null>(db, async (tx) => {
     const saleSnap = await tx.get(saleRef);
     if (!saleSnap.exists()) return null;
+    await assertNotReturned(tx, shopId, saleSnap.data());
     const freshItems = (saleSnap.data().items ?? []) as SaleItem[];
     if (!freshItems[itemIndex]) return { ...sale, items: freshItems };
 
@@ -435,6 +475,7 @@ export async function splitItemPrice(
   return runTransaction<Sale | null>(db, async (tx) => {
     const saleSnap = await tx.get(saleRef);
     if (!saleSnap.exists()) return null;
+    await assertNotReturned(tx, shopId, saleSnap.data());
     const freshItems = (saleSnap.data().items ?? []) as SaleItem[];
     const item = freshItems[itemIndex];
     if (!item) return { ...sale, items: freshItems };

@@ -1,8 +1,9 @@
 import {
-  collection, getDocs, query, where, orderBy, Timestamp, runTransaction, doc,
+  collection, getDocs, query, where, orderBy, Timestamp, runTransaction, doc, deleteField,
 } from "firebase/firestore";
 import { db } from "../firebase";
-import type { ReturnRecord, Product, ProductVariant } from "./types";
+import type { ReturnRecord, Product, ProductVariant, SaleItem } from "./types";
+import { prepareStockChange } from "./saleRepository";
 
 function returnsCol(shopId: string) {
   return collection(db, "shops", shopId, "returns");
@@ -49,6 +50,8 @@ export async function getCodReturns(shopId: string): Promise<ReturnRecord[]> {
 
 /** Deletes a return log and reverses the stock it had added back (clamped at 0). */
 export async function deleteReturn(shopId: string, record: ReturnRecord): Promise<void> {
+  // a parcel that came back is undone as a whole — every entry of its bill
+  if (record.shipmentCode) return undoShipmentReturn(shopId, record.shipmentCode);
   const productRef = doc(db, "shops", shopId, "products", record.productId);
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(productRef);
@@ -106,6 +109,36 @@ export async function processAtomicReturn(
     tx.update(productRef, { variants });
     for (const { ref, data } of logsToWrite) {
       tx.set(ref, data);
+    }
+  });
+}
+
+/**
+ * Undoes a parcel's return (scanned back in by mistake): all its entries in
+ * ປະຫວັດການຕີກັບ go, the stock it put back comes off again, and the bill is
+ * sold again — one transaction.
+ */
+export async function undoShipmentReturn(shopId: string, code: string): Promise<void> {
+  const entries = await getDocs(query(returnsCol(shopId), where("shipmentCode", "==", code)));
+  const shipRef = doc(db, "shops", shopId, "shipments", code);
+  await runTransaction(db, async (tx) => {
+    const ship = await tx.get(shipRef);
+    // already undone (by someone else, just now): only tidy up the entries —
+    // its stock came off then
+    const returned = ship.exists() && ship.data().status === "returned";
+    const saleId = returned ? (ship.data()?.saleId as string | undefined) : undefined;
+    const sale = saleId ? await tx.get(doc(db, "shops", shopId, "sales", saleId)) : null;
+    const items = (sale?.exists() ? sale.data().items ?? [] : []) as SaleItem[];
+    const takeBack = items.length ? await prepareStockChange(tx, shopId, items, -1) : null;
+    takeBack?.();
+    entries.docs.forEach((d) => tx.delete(d.ref));
+    if (returned) {
+      tx.update(shipRef, {
+        status: "sold",
+        returnedAt: deleteField(),
+        returnedByUid: deleteField(),
+        returnedByName: deleteField(),
+      });
     }
   });
 }

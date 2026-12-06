@@ -375,21 +375,36 @@ describe("shipments", () => {
     await assertFails(updateDoc(doc(db, PATH), { status: "pending" }));
   });
 
-  it("a sold label is taken back only by someone who may cancel sales", async () => {
-    const SOLD = { ...PENDING, status: "sold", saleId: "s1" };
-    const RETURNED = { status: "returned", returnedAt: Timestamp.now(), returnedByUid: "x", returnedByName: "X" };
+  const SOLD = { ...PENDING, status: "sold", saleId: "s1" };
+  const RETURNED = { status: "returned", returnedAt: Timestamp.now(), returnedByUid: "x", returnedByName: "X" };
+  const UNDO = { status: "sold", returnedAt: deleteField(), returnedByUid: deleteField(), returnedByName: deleteField() };
+  const grant = (permissions: Record<string, boolean>) => testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "shops/shop-a/users/staff-a2"), { permissions });
+  });
+
+  it("a sold label is taken back only by someone who may record returns", async () => {
     await seed(SOLD);
     await assertFails(updateDoc(doc(as("staff-a"), PATH), RETURNED));
     await assertSucceeds(updateDoc(doc(as("owner-a"), PATH), RETURNED));
-    // returned is final
-    await assertFails(updateDoc(doc(as("owner-a"), PATH), { status: "sold" }));
     await assertFails(updateDoc(doc(as("owner-a"), PATH), { status: "pending" }));
 
     await seed(SOLD);
-    await testEnv.withSecurityRulesDisabled(async (ctx) => {
-      await setDoc(doc(ctx.firestore(), "shops/shop-a/users/staff-a2"), { permissions: { canDeleteSales: true } });
-    });
+    await grant({ canDeleteSales: true });
+    await assertFails(updateDoc(doc(as("staff-a2"), PATH), RETURNED));
+    await grant({ canManageProducts: true });
     await assertSucceeds(updateDoc(doc(as("staff-a2"), PATH), RETURNED));
+  });
+
+  it("a return is undone back to sold by the same people — nothing else changes", async () => {
+    await seed({ ...SOLD, ...RETURNED });
+    await assertFails(updateDoc(doc(as("staff-a"), PATH), UNDO));
+    await assertFails(updateDoc(doc(as("owner-a"), PATH), { ...UNDO, cod: 1 }));
+    await assertFails(updateDoc(doc(as("owner-a"), PATH), { ...UNDO, status: "pending" }));
+    await assertSucceeds(updateDoc(doc(as("owner-a"), PATH), UNDO));
+
+    await seed({ ...SOLD, ...RETURNED });
+    await grant({ canManageProducts: true });
+    await assertSucceeds(updateDoc(doc(as("staff-a2"), PATH), UNDO));
   });
 
   it("taking back can't change anything else on the label", async () => {

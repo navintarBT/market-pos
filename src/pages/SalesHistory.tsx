@@ -8,7 +8,7 @@ import {
 } from "@ionic/react";
 import { chevronBackOutline, chevronForwardOutline, personOutline, trashOutline, chevronDownOutline, chevronUpOutline, returnUpBackOutline, createOutline, closeOutline } from "ionicons/icons";
 import { useAuth } from "../context/AuthContext";
-import { getSalesByDateRange, deleteSale, removeItemFromSale, updateItemPrice, splitItemPrice } from "../data/saleRepository";
+import { getSalesByDateRange, deleteSale, removeItemFromSale, updateItemPrice, splitItemPrice, ReturnedSaleError } from "../data/saleRepository";
 import { getShopUsers } from "../data/shopRepository";
 import type { Sale, ShopUser } from "../data/types";
 import { fmtK, fmtVariant, fmtDate, fmtTime, fmtDateTime } from "../utils/format";
@@ -119,8 +119,8 @@ const SalesHistory: React.FC = () => {
         setSelectedSale(updated);
         if (expandedItemIdx === idx && origQty - qty <= 1) setExpandedItemIdx(null);
       }
-    } catch {
-      setDeleteError("ລຶບບໍ່ສຳເລັດ, ກະລຸນາລອງໃໝ່");
+    } catch (err) {
+      setDeleteError(err instanceof ReturnedSaleError ? err.message : "ລຶບບໍ່ສຳເລັດ, ກະລຸນາລອງໃໝ່");
     } finally {
       setRemovingItem(false);
     }
@@ -151,8 +151,8 @@ const SalesHistory: React.FC = () => {
         setSelectedSale(updated);
       }
       dismissEditPrice();
-    } catch {
-      setEditPriceError("ບັນທຶກບໍ່ສຳເລັດ, ກະລຸນາລອງໃໝ່");
+    } catch (err) {
+      setEditPriceError(err instanceof ReturnedSaleError ? err.message : "ບັນທຶກບໍ່ສຳເລັດ, ກະລຸນາລອງໃໝ່");
     } finally {
       setEditingPrice(false);
     }
@@ -166,8 +166,8 @@ const SalesHistory: React.FC = () => {
     try {
       await deleteSale(shopId, target, restoreStock);
       setSales(prev => prev.filter(s => s.id !== target.id));
-    } catch {
-      setDeleteError("ລຶບບໍ່ສຳເລັດ, ກະລຸນາລອງໃໝ່");
+    } catch (err) {
+      setDeleteError(err instanceof ReturnedSaleError ? err.message : "ລຶບບໍ່ສຳເລັດ, ກະລຸນາລອງໃໝ່");
     } finally {
       setDeletingId(null);
     }

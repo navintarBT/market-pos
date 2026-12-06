@@ -46,9 +46,12 @@ const ReturnHistory: React.FC<Props> = ({ isOpen, shopId, onDismiss }) => {
     setDeletingId(target.id);
     try {
       await deleteReturn(shopId, target);
-      setRecords((prev) => prev.filter((r) => r.id !== target.id));
-    } catch {
-      setDeleteError("ລຶບບໍ່ສຳເລັດ, ກະລຸນາລອງໃໝ່");
+      // a parcel's return goes as a whole: every entry of its bill
+      setRecords((prev) => prev.filter((r) =>
+        r.id !== target.id && !(target.shipmentCode && r.shipmentCode === target.shipmentCode)));
+    } catch (err) {
+      const denied = (err as { code?: string }).code === "permission-denied";
+      setDeleteError(denied ? "ບໍ່ມີສິດລຶບລາຍການຕີກັບ — ໃຫ້ເຈົ້າຂອງຮ້ານເຮັດ" : "ລຶບບໍ່ສຳເລັດ, ກະລຸນາລອງໃໝ່");
     } finally {
       setDeletingId(null);
     }
@@ -129,6 +132,11 @@ const ReturnHistory: React.FC<Props> = ({ isOpen, shopId, onDismiss }) => {
                         {r.variantSize}{r.variantColor ? ` / ${r.variantColor}` : ""}
                         {" · "}{dateStr} {timeStr}
                       </p>
+                      {r.shipmentCode && (
+                        <p style={{ margin: "3px 0 0", fontSize: "0.7rem", fontWeight: 700, color: "var(--app-warning)" }}>
+                          📦 ຄືນເຄື່ອງ · ບິນ {r.shipmentCode}
+                        </p>
+                      )}
                     </div>
                     <div style={{ display: "flex", alignItems: "center", flexShrink: 0, marginLeft: 12 }}>
                       <div style={{ textAlign: "right" }}>
@@ -176,7 +184,9 @@ const ReturnHistory: React.FC<Props> = ({ isOpen, shopId, onDismiss }) => {
       <IonAlert
         isOpen={!!deleteTarget}
         header="ລຶບລາຍການຕີກັບ"
-        message={deleteTarget ? `ຕ້ອງການລຶບ "${deleteTarget.productName}" ແມ່ນບໍ່? stock ຈະຖືກຫັກຄືນ` : ""}
+        message={!deleteTarget ? "" : deleteTarget.shipmentCode
+          ? `ຍົກເລີກການຄືນເຄື່ອງ ບິນ ${deleteTarget.shipmentCode} ແມ່ນບໍ່? ທຸກລາຍການຂອງບິນນີ້ຈະຖືກລຶບ, stock ຈະຖືກຫັກຄືນ ແລະ ບິນກັບເປັນ "ຂາຍແລ້ວ"`
+          : `ຕ້ອງການລຶບ "${deleteTarget.productName}" ແມ່ນບໍ່? stock ຈະຖືກຫັກຄືນ`}
         buttons={[
           { text: "ຍົກເລີກ", role: "cancel", handler: () => setDeleteTarget(null) },
           { text: "ລຶບ", role: "destructive", handler: handleDelete },

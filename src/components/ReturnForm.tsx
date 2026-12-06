@@ -4,7 +4,7 @@ import {
   IonContent, IonFooter, IonIcon, IonSpinner, IonAlert,
 } from "@ionic/react";
 import {
-  closeOutline, addOutline, removeOutline, chevronBackOutline, timeOutline, linkOutline,
+  closeOutline, addOutline, removeOutline, chevronBackOutline, timeOutline,
 } from "ionicons/icons";
 import { processAtomicReturn } from "../data/returnRepository";
 import { processAtomicTransfer, processCrossShopTransfer } from "../data/transferRepository";
@@ -12,7 +12,6 @@ import { getProducts } from "../data/productRepository";
 import { useAuth } from "../context/AuthContext";
 import ReturnHistory from "./ReturnHistory";
 import TransferHistory from "./TransferHistory";
-import ProductLinkModal from "./ProductLinkModal";
 import type { Product, ProductVariant } from "../data/types";
 
 // ── VariantRow: module-level so React never unmounts it on parent re-render ──
@@ -162,7 +161,6 @@ const ReturnForm: React.FC<Props> = ({ isOpen, onDismiss, onSaved }) => {
   const [tError, setTError] = useState(false);
   const [tStockError, setTStockError] = useState("");
   const [tHistoryOpen, setTHistoryOpen] = useState(false);
-  const [linkManagerOpen, setLinkManagerOpen] = useState(false);
 
   // ── Category filter for product list ──
   const [listCat, setListCat] = useState("all");
@@ -518,17 +516,9 @@ const ReturnForm: React.FC<Props> = ({ isOpen, onDismiss, onSaved }) => {
                           );
                         })}
                       </div>
-                      <button
-                        onClick={() => setLinkManagerOpen(true)}
-                        style={{
-                          display: "inline-flex", alignItems: "center", gap: 6, marginTop: 10,
-                          background: "none", border: "none", padding: 0, cursor: "pointer",
-                          fontSize: "0.78rem", fontWeight: 700, color: "var(--app-info)",
-                        }}
-                      >
-                        <IonIcon icon={linkOutline} style={{ fontSize: 15 }} />
-                        ຈັດການການເຊື່ອມສິນຄ້າ
-                      </button>
+                      <p style={{ margin: "8px 0 0", fontSize: "0.74rem", color: "var(--app-text-muted)", lineHeight: 1.45 }}>
+                        ຍ້າຍໄປເປັນສິນຄ້າຕົວດຽວກັນເທົ່ານັ້ນ — ຖ້າຮ້ານປາຍທາງຍັງບໍ່ມີ ລະບົບຈະເພີ່ມໃຫ້ອັດຕະໂນມັດ
+                      </p>
                     </div>
                   )}
                   {/* Note field */}
@@ -656,19 +646,6 @@ const ReturnForm: React.FC<Props> = ({ isOpen, onDismiss, onSaved }) => {
       {/* History modals */}
       <ReturnHistory isOpen={rHistoryOpen} shopId={shopId} onDismiss={() => setRHistoryOpen(false)} />
       <TransferHistory isOpen={tHistoryOpen} shopId={shopId} onDismiss={() => setTHistoryOpen(false)} />
-
-      <ProductLinkModal
-        isOpen={linkManagerOpen}
-        shopId={shopId}
-        products={products}
-        initialDestShopId={tDestShopId}
-        onDismiss={() => setLinkManagerOpen(false)}
-        onSourceUpdated={(updated) => {
-          setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-          if (tProduct?.id === updated.id) setTProduct(updated);
-          onSaved?.();
-        }}
-      />
     </>
   );
 };

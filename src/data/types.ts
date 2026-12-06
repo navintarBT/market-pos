@@ -37,6 +37,15 @@ export interface Product {
   /** otherShopId -> product id at that shop — the explicit, user-set cross-shop transfer link
    *  (see productRepository.linkProducts/unlinkProducts). Written symmetrically on both sides. */
   linkedProducts?: { [otherShopId: string]: string };
+  /**
+   * The same product in the owner's other shops shares this id (see
+   * utils/catalog.ts). Absent on products never shared: their own id is it.
+   */
+  catalogId?: string;
+  /** Added from another shop's copy (the all-shops list, or a transfer) — that shop's id. */
+  importedFrom?: string;
+  /** Removed from this shop, but kept in the all-shops list (it can be added back). */
+  archived?: boolean;
 }
 
 export interface BundleItem {

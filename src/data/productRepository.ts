@@ -17,10 +17,13 @@ function productsCol(shopId: string) {
   return collection(db, "shops", shopId, "products");
 }
 
+/** The shop's products — without the ones taken off this shop (kept only for the all-shops list). */
 export async function getProducts(shopId: string): Promise<Product[]> {
   const q = query(productsCol(shopId), orderBy("name"));
   const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() } as Product));
+  return snap.docs
+    .map((d) => ({ id: d.id, ...d.data() } as Product))
+    .filter((p) => !p.archived);
 }
 
 /**

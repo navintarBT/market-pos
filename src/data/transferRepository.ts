@@ -1,9 +1,10 @@
 import {
-  collection, getDocs, orderBy, query, Timestamp, where, runTransaction, doc,
+  collection, getDocs, orderBy, query, Timestamp, where, runTransaction, doc, getDoc, limit, deleteField,
   type DocumentData, type DocumentReference, type DocumentSnapshot,
 } from "firebase/firestore";
 import { db } from "../firebase";
 import type { Product, ProductVariant } from "./types";
+import { ensureCategory } from "./categoryRepository";
 
 export interface TransferRecord {
   id: string;
@@ -201,15 +202,25 @@ export async function processCrossShopTransfer(
 ): Promise<void> {
   const sourceProductRef = doc(db, "shops", sourceShopId, "products", product.id);
 
-  // Destination is resolved ONLY from the explicit, user-set link (productRepository.
-  // linkProducts) — never by guessing from the product name. `destSnap.exists()` inside the
-  // transaction below re-verifies the linked doc is still actually there, so a stale/dangling
-  // link (linked product deleted since) self-heals by falling through to the create-new path.
-  const linkedDestId = product.linkedProducts?.[destShopId];
-  const destProductRef = linkedDestId
-    ? doc(db, "shops", destShopId, "products", linkedDestId)
-    : null;
-  const newDestProductRef = doc(collection(db, "shops", destShopId, "products"));
+  // Destination is only ever the SAME product — its link, or its copy under the shared
+  // catalog id (utils/catalog.ts) — never a guess from the product name. `destSnap.exists()`
+  // inside the transaction below re-verifies it's still there, so a stale/dangling link
+  // (linked product deleted since) self-heals by falling through to the create-new path.
+  const catalogKey = product.catalogId ?? product.id;
+  const destCol = collection(db, "shops", destShopId, "products");
+  let linkedDestId: string | undefined;
+  const linked = product.linkedProducts?.[destShopId];
+  if (linked && (await getDoc(doc(destCol, linked))).exists()) {
+    linkedDestId = linked;
+  } else if ((await getDoc(doc(destCol, catalogKey))).exists()) {
+    linkedDestId = catalogKey;
+  } else {
+    const copies = await getDocs(query(destCol, where("catalogId", "==", catalogKey), limit(1)));
+    if (!copies.empty) linkedDestId = copies.docs[0].id;
+  }
+  const destProductRef = linkedDestId ? doc(destCol, linkedDestId) : null;
+  // None there yet: a new copy under the shared id (just checked to be free).
+  const newDestProductRef = doc(destCol, catalogKey);
 
   await runTransaction(db, async (tx) => {
     const sourceSnap = await tx.get(sourceProductRef);
@@ -294,17 +305,26 @@ export async function processCrossShopTransfer(
     }
 
     const sourceUpdate: Record<string, unknown> = { variants: sourceVariants };
+    if (destExists && product.linkedProducts?.[destShopId] !== destProductId) {
+      // found through the shared catalog id: link it so the next transfer goes straight there
+      sourceUpdate[`linkedProducts.${destShopId}`] = destProductId;
+    }
     if (!destExists && appliedQtys.length > 0) {
       // No live link existed (or it had gone stale) and a new destination product is about to
       // be created below — write the link back onto the source right here, in the same
       // transaction, so a second transfer of this product to this shop finds it already linked
       // and never has to guess again.
       sourceUpdate[`linkedProducts.${destShopId}`] = newDestProductRef.id;
+      sourceUpdate.catalogId = catalogKey;
     }
     tx.update(sourceProductRef, sourceUpdate);
 
     if (destExists) {
-      tx.update(destProductRef!, { variants: destVariants });
+      // stock moved into a copy that shop had taken off sale puts it back on sale
+      tx.update(destProductRef!, {
+        variants: destVariants,
+        ...(destSnap!.data()!.archived ? { archived: deleteField() } : {}),
+      });
     } else if (appliedQtys.length > 0) {
       // Only create the brand-new destination product when something was actually applied —
       // otherwise (all requested variants turned out stale/missing at the source) this would
@@ -315,12 +335,24 @@ export async function processCrossShopTransfer(
         ...(product.costPrice !== undefined ? { costPrice: product.costPrice } : {}),
         ...(product.category !== undefined ? { category: product.category } : {}),
         ...(product.photoUrl !== undefined ? { photoUrl: product.photoUrl } : {}),
-        variants: appliedQtys.map(({ size, color, qty }) => ({ size, color, stock: qty })),
+        // the same sizes/colours as the source (they're kept in step), stock = what moved
+        variants: sourceVariants.map((v) => ({
+          size: v.size,
+          color: v.color,
+          stock: appliedQtys.filter((a) => a.size === v.size && a.color === v.color).reduce((n, a) => n + a.qty, 0),
+          ...(v.minStock != null ? { minStock: v.minStock } : {}),
+        })),
         linkedProducts: { [sourceShopId]: product.id },
+        catalogId: catalogKey,
+        importedFrom: sourceShopId,
       });
     }
 
     for (const { ref, data } of sourceLogsToWrite) tx.set(ref, data);
     for (const { ref, data } of destLogsToWrite) tx.set(ref, data);
   });
+
+  // The product may have just been added to (or put back on sale at) the other shop —
+  // its category goes into that shop's category list too. Not fatal if it can't.
+  await ensureCategory(destShopId, product.category).catch(() => {});
 }

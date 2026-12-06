@@ -19,11 +19,15 @@ import {
   IonButton,
   IonBadge,
   IonMenuButton,
+  useIonToast,
 } from "@ionic/react";
-import { addOutline, notificationsOutline, cubeOutline } from "ionicons/icons";
+import { addOutline, notificationsOutline, cubeOutline, settingsOutline } from "ionicons/icons";
 import { useAuth } from "../context/AuthContext";
 import { getProducts, addProduct, updateProduct, deleteProduct } from "../data/productRepository";
 import { getCategories } from "../data/categoryRepository";
+import { removeFromShop, syncProductEdit } from "../data/catalogRepository";
+import CatalogModal from "../components/CatalogModal";
+import { fmtVariant } from "../utils/format";
 import ProductCard from "../components/ProductCard";
 import ProductForm from "../components/ProductForm";
 import StockAlertSheet from "../components/StockAlertSheet";
@@ -47,7 +51,12 @@ interface Props {
 }
 
 const Products: React.FC<Props> = ({ onStockChanged, refreshKey }) => {
-  const { shopId, role, permissions } = useAuth();
+  const { shopId, role, permissions, availableShops } = useAuth();
+  const [presentToast] = useIonToast();
+  // 2+ shops: products can be shared between them (the all-shops list)
+  const multiShop = availableShops.length >= 2;
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const shopName = (id: string) => availableShops.find((s) => s.id === id)?.name ?? id;
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -102,10 +111,12 @@ const Products: React.FC<Props> = ({ onStockChanged, refreshKey }) => {
   async function handleSave(data: Omit<Product, "id">) {
     if (!shopId) return;
     if (editing) {
+      const before = editing;
       await updateProduct(shopId, editing.id, data);
       setProducts((prev) =>
-        prev.map((p) => (p.id === editing.id ? { id: editing.id, ...data } : p))
+        prev.map((p) => (p.id === before.id ? { ...before, ...data } : p))
       );
+      if (multiShop) syncToOtherShops(before, data);
     } else {
       const id = await addProduct(shopId, data);
       setProducts((prev) =>
@@ -115,12 +126,38 @@ const Products: React.FC<Props> = ({ onStockChanged, refreshKey }) => {
     onStockChanged?.();
   }
 
+  /** Name, category, photo and sizes/colours follow in the other shops' copies (prices, stock don't). */
+  function syncToOtherShops(before: Product, data: Omit<Product, "id">) {
+    const others = availableShops.filter((s) => s.id !== shopId).map((s) => s.id);
+    if (!shopId) return;
+    syncProductEdit(shopId, before, data, others)
+      .then((r) => {
+        const notes: string[] = [];
+        if (r.updated.length) notes.push(`ອັບເດດໃນ ${r.updated.map(shopName).join(", ")} ແລ້ວ`);
+        for (const k of r.kept) {
+          notes.push(`${k.variants.map((v) => fmtVariant(v.size, v.color)).join(", ")} ຍັງມີສະຕັອກຢູ່ ${shopName(k.shopId)} — ບໍ່ໄດ້ລຶບຢູ່ຮ້ານນັ້ນ`);
+        }
+        if (r.failed.length) notes.push(`ອັບເດດ ${r.failed.map(shopName).join(", ")} ບໍ່ສຳເລັດ`);
+        if (notes.length) {
+          presentToast({
+            message: notes.join(" · "),
+            duration: r.kept.length || r.failed.length ? 6000 : 2500,
+            position: "top",
+            color: r.failed.length ? "danger" : r.kept.length ? "warning" : undefined,
+          });
+        }
+      })
+      .catch(() => presentToast({ message: "ອັບເດດຮ້ານອື່ນບໍ່ສຳເລັດ", duration: 4000, position: "top", color: "danger" }));
+  }
+
   async function handleDelete() {
     if (!shopId || !deleteTarget) return;
     const target = deleteTarget;
     setDeleteTarget(null);
     try {
-      await deleteProduct(shopId, target.id);
+      // 2+ shops: off this shop only — it stays in the all-shops list
+      if (multiShop) await removeFromShop(shopId, target.id);
+      else await deleteProduct(shopId, target.id);
       setProducts((prev) => prev.filter((p) => p.id !== target.id));
       onStockChanged?.();
     } catch {
@@ -145,6 +182,11 @@ const Products: React.FC<Props> = ({ onStockChanged, refreshKey }) => {
           <div slot="start"><ShopHeaderTag /></div>
           <IonTitle>ສິນຄ້າ</IonTitle>
           <IonButtons slot="end">
+            {multiShop && isOwner && (
+              <IonButton onClick={() => setCatalogOpen(true)} aria-label="ຕັ້ງຄ່າສິນຄ້າ" title="ຕັ້ງຄ່າສິນຄ້າ">
+                <IonIcon slot="icon-only" icon={settingsOutline} />
+              </IonButton>
+            )}
             <IonButton onClick={() => setInventoryOpen(true)}>
               <IonIcon slot="icon-only" icon={cubeOutline} />
             </IonButton>
@@ -321,6 +363,17 @@ const Products: React.FC<Props> = ({ onStockChanged, refreshKey }) => {
         }
       />
 
+      {multiShop && isOwner && shopId && (
+        <CatalogModal
+          isOpen={catalogOpen}
+          shopId={shopId}
+          shops={availableShops}
+          canViewFinance={canViewFinance}
+          onDismiss={() => setCatalogOpen(false)}
+          onChanged={() => { load(); onStockChanged?.(); }}
+        />
+      )}
+
       <IonAlert
         isOpen={!!deleteError}
         header="ຂໍ້ຜິດພາດ"
@@ -332,7 +385,9 @@ const Products: React.FC<Props> = ({ onStockChanged, refreshKey }) => {
       <IonAlert
         isOpen={!!deleteTarget}
         header="ລຶບສິນຄ້າ"
-        message={`ຕ້ອງການລຶບ "${deleteTarget?.name}" ແມ່ນບໍ່?`}
+        message={multiShop
+          ? `ລຶບ "${deleteTarget?.name}" ອອກຈາກຮ້ານນີ້? ຮ້ານອື່ນບໍ່ກະທົບ — ສິນຄ້າຍັງຢູ່ໃນ "ຕັ້ງຄ່າສິນຄ້າ" ເພີ່ມຄືນໄດ້`
+          : `ຕ້ອງການລຶບ "${deleteTarget?.name}" ແມ່ນບໍ່?`}
         buttons={[
           { text: "ຍົກເລີກ", role: "cancel", handler: () => setDeleteTarget(null) },
           { text: "ລຶບ", role: "destructive", handler: handleDelete },

@@ -20,6 +20,8 @@ import {
   collection,
   addDoc,
   Timestamp,
+  writeBatch,
+  deleteField,
 } from "firebase/firestore";
 
 const PROJECT_ID = "market-pos-test";
@@ -421,5 +423,54 @@ describe("shipments", () => {
     const db = as("owner-b");
     await assertFails(getDoc(doc(db, PATH)));
     await assertFails(setDoc(doc(db, PATH), { ...PENDING, status: "sold", saleId: "s1" }));
+  });
+});
+
+// =============================================================================
+// All-shops product list (src/data/catalogRepository.ts) — an owner of two
+// shops copies, hides and deletes products across them with the existing rules
+// =============================================================================
+
+describe("all-shops products", () => {
+  const P = { name: "Shirt", price: 100, variants: [{ size: "M", color: "red", stock: 3 }] };
+
+  async function seed() {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "users/owner"), { role: "customer", shopIds: ["shop-a", "shop-b"] });
+      await setDoc(doc(db, "users/owner-c"), { role: "customer", shopId: "shop-c" });
+      await setDoc(doc(db, "shops/shop-a/products/x"), P);
+    });
+  }
+
+  const as = (uid: string) => testEnv.authenticatedContext(uid).firestore();
+
+  it("an owner of both shops adds a copy, linked both ways, in one batch", async () => {
+    await seed();
+    const db = as("owner");
+    const batch = writeBatch(db);
+    batch.set(doc(db, "shops/shop-b/products/x"), {
+      ...P, variants: [{ size: "M", color: "red", stock: 0 }],
+      catalogId: "x", importedFrom: "shop-a", linkedProducts: { "shop-a": "x" },
+    });
+    batch.update(doc(db, "shops/shop-a/products/x"), { catalogId: "x", "linkedProducts.shop-b": "x" });
+    await assertSucceeds(batch.commit());
+  });
+
+  it("an owner hides a product from one shop, and deletes it from every shop", async () => {
+    await seed();
+    const db = as("owner");
+    await assertSucceeds(updateDoc(doc(db, "shops/shop-a/products/x"), { archived: true, variants: [{ size: "M", color: "red", stock: 0 }] }));
+    await assertSucceeds(updateDoc(doc(db, "shops/shop-a/products/x"), { archived: deleteField() }));
+    const batch = writeBatch(db);
+    batch.delete(doc(db, "shops/shop-a/products/x"));
+    await assertSucceeds(batch.commit());
+  });
+
+  it("another owner can't copy into or out of these shops", async () => {
+    await seed();
+    const db = as("owner-c");
+    await assertFails(getDoc(doc(db, "shops/shop-a/products/x")));
+    await assertFails(setDoc(doc(db, "shops/shop-b/products/x"), P));
   });
 });

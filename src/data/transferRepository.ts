@@ -206,10 +206,15 @@ export async function processCrossShopTransfer(
   // catalog id (utils/catalog.ts) — never a guess from the product name. `destSnap.exists()`
   // inside the transaction below re-verifies it's still there, so a stale/dangling link
   // (linked product deleted since) self-heals by falling through to the create-new path.
-  const catalogKey = product.catalogId ?? product.id;
+  // Its links/shared id as saved NOW — the page's copy may predate another shop adding it,
+  // and an old link or id would send the stock into a new duplicate instead.
+  const saved = (await getDoc(sourceProductRef)).data() as Partial<Product> | undefined;
+  if (!saved) throw new Error("Product not found");
+  const savedLinks = saved.linkedProducts ?? {};
+  const catalogKey = saved.catalogId ?? product.id;
   const destCol = collection(db, "shops", destShopId, "products");
   let linkedDestId: string | undefined;
-  const linked = product.linkedProducts?.[destShopId];
+  const linked = savedLinks[destShopId];
   if (linked && (await getDoc(doc(destCol, linked))).exists()) {
     linkedDestId = linked;
   } else if ((await getDoc(doc(destCol, catalogKey))).exists()) {
@@ -305,7 +310,7 @@ export async function processCrossShopTransfer(
     }
 
     const sourceUpdate: Record<string, unknown> = { variants: sourceVariants };
-    if (destExists && product.linkedProducts?.[destShopId] !== destProductId) {
+    if (destExists && savedLinks[destShopId] !== destProductId) {
       // found through the shared catalog id: link it so the next transfer goes straight there
       sourceUpdate[`linkedProducts.${destShopId}`] = destProductId;
     }

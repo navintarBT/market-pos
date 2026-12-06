@@ -92,7 +92,7 @@ const CheckoutModal: React.FC<Props> = ({ isOpen, onDismiss, onSuccess }) => {
 
         <IonContent className="ion-padding">
           <div style={{ textAlign: "center", marginBottom: 32 }}>
-            <p style={{ margin: 0, color: "var(--ion-color-medium)" }}>ຍອດທີ່ຕ້ອງຊຳລະ</p>
+            <p style={{ margin: 0, color: "var(--app-text-secondary)" }}>ຍອດທີ່ຕ້ອງຊຳລະ</p>
             <p style={{ margin: "8px 0 0", fontSize: "2.5rem", fontWeight: 700, color: "var(--ion-color-primary)" }}>
               {fmtK(total)} ກີບ
             </p>

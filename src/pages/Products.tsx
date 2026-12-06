@@ -229,7 +229,7 @@ const Products: React.FC<Props> = ({ onStockChanged, refreshKey }) => {
                 style={{
                   flex: 1, padding: "9px 0", borderRadius: 9, border: "none",
                   background: productTab === v ? "var(--ion-item-background, #ffffff)" : "transparent",
-                  color: productTab === v ? "var(--ion-text-color)" : "var(--ion-color-medium, var(--app-text-secondary))",
+                  color: productTab === v ? "var(--ion-text-color)" : "var(--app-text-secondary)",
                   fontWeight: productTab === v ? 700 : 600, fontSize: "0.88rem", cursor: "pointer",
                   boxShadow: productTab === v ? "0 1px 4px rgba(0,0,0,0.10)" : "none",
                   transition: "all 0.15s",

@@ -37,8 +37,9 @@ export interface Product {
   photoUrl?: string;
   variants: ProductVariant[];
   canBeGift?: boolean;
-  /** otherShopId -> product id at that shop — the explicit, user-set cross-shop transfer link
-   *  (see productRepository.linkProducts/unlinkProducts). Written symmetrically on both sides. */
+  /** otherShopId -> this same product's id at that shop: written when it's added there
+   *  (catalogRepository.addToShop) or found by a transfer; older links were set by hand.
+   *  Transfers follow it first (transferRepository.findDestCopy). */
   linkedProducts?: { [otherShopId: string]: string };
   /**
    * The same product in the owner's other shops shares this id (see

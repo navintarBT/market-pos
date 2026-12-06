@@ -333,10 +333,10 @@ const Summary: React.FC = () => {
                   {tDiscount > 0 && (
                     <div style={{
                       display: "flex", justifyContent: "space-between", alignItems: "center",
-                      background: "#fdf4ff", borderRadius: 9, padding: "7px 10px", marginBottom: 8,
+                      background: "var(--app-discount-surface)", borderRadius: 9, padding: "7px 10px", marginBottom: 8,
                     }}>
-                      <span style={{ fontSize: "0.73rem", fontWeight: 600, color: "#9333ea" }}>🏷️ ສ່ວນຫຼຸດທີ່ໃຫ້</span>
-                      <span style={{ fontSize: "0.84rem", fontWeight: 800, color: "#9333ea" }}>−{fmtK(tDiscount)} ກີບ</span>
+                      <span style={{ fontSize: "0.73rem", fontWeight: 600, color: "var(--app-discount)" }}>🏷️ ສ່ວນຫຼຸດທີ່ໃຫ້</span>
+                      <span style={{ fontSize: "0.84rem", fontWeight: 800, color: "var(--app-discount)" }}>−{fmtK(tDiscount)} ກີບ</span>
                     </div>
                   )}
                 </>
@@ -368,7 +368,7 @@ const Summary: React.FC = () => {
                       </div>
                     )}
                     {todayExpenses > 0 && (
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#f5f5f4", borderRadius: 9, padding: "7px 10px" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "var(--app-neutral-surface)", borderRadius: 9, padding: "7px 10px" }}>
                         <span style={{ fontSize: "0.73rem", fontWeight: 600, color: "var(--app-text-secondary)" }}>📋 ລາຍຈ່າຍຮ້ານ</span>
                         <span style={{ fontSize: "0.84rem", fontWeight: 800, color: "var(--app-text-secondary)" }}>−{fmtK(todayExpenses)} ກີບ</span>
                       </div>
@@ -500,12 +500,12 @@ const Summary: React.FC = () => {
                   )}
 
                   <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-                    <Row label="💰 ຍອດຂາຍສຸດທິ" value={`${fmtK(mNetRevenue)} ກີບ`} bg="var(--app-accent-surface)" color="#c2410c" bold />
+                    <Row label="💰 ຍອດຂາຍສຸດທິ" value={`${fmtK(mNetRevenue)} ກີບ`} bg="var(--app-accent-surface)" color="var(--app-accent-text)" bold />
                     {mHasCost && (
                       <Row label="🏷️ ຕົ້ນທຶນສຸດທິ" value={`${fmtK(mNetCost)} ກີບ`} bg="var(--app-cost-surface)" color="var(--app-cost)" />
                     )}
                     {monthExpenses > 0 && (
-                      <Row label="📋 ລາຍຈ່າຍຮ້ານ" value={`−${fmtK(monthExpenses)} ກີບ`} bg="#f5f5f4" color="var(--app-text-secondary)" />
+                      <Row label="📋 ລາຍຈ່າຍຮ້ານ" value={`−${fmtK(monthExpenses)} ກີບ`} bg="var(--app-neutral-surface)" color="var(--app-text-secondary)" />
                     )}
                     {mHasCost && (
                       <div style={{
@@ -642,7 +642,7 @@ const Summary: React.FC = () => {
                         </div>
                         <div style={{ background: "var(--app-accent-surface)", borderRadius: 9, padding: "7px 8px" }}>
                           <p style={{ margin: 0, fontSize: "0.63rem", color: "var(--app-text-secondary)", fontWeight: 600 }}>👤 ສ່ວນຕົວ</p>
-                          <p style={{ margin: "2px 0 0", fontSize: "0.84rem", fontWeight: 800, color: "#c2410c" }}>{fmtK(finExpensePersonal)} ກີບ</p>
+                          <p style={{ margin: "2px 0 0", fontSize: "0.84rem", fontWeight: 800, color: "var(--app-accent-text)" }}>{fmtK(finExpensePersonal)} ກີບ</p>
                         </div>
                       </div>
                     </>

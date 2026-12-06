@@ -1,10 +1,49 @@
 import {
-  collection, getDocs, orderBy, query, Timestamp, where, runTransaction, doc, getDoc, limit, deleteField,
+  collection, getDocs, orderBy, query, Timestamp, where, runTransaction, doc, getDoc, limit,
   type DocumentData, type DocumentReference, type DocumentSnapshot,
 } from "firebase/firestore";
 import { db } from "../firebase";
 import type { Product, ProductVariant } from "./types";
-import { ensureCategory } from "./categoryRepository";
+
+/** Stock only moves into the same product, already on sale at the other shop. */
+export class NotInDestError extends Error {
+  constructor() {
+    super("ຮ້ານປາຍທາງຍັງບໍ່ມີສິນຄ້ານີ້ — ເພີ່ມສິນຄ້ານີ້ໃສ່ຮ້ານນັ້ນກ່ອນ ຈຶ່ງຍ້າຍໄດ້");
+    this.name = "NotInDestError";
+  }
+}
+
+export interface DestCopy {
+  id: string;
+  /** Taken off sale there — counts as not there until it's added back. */
+  archived: boolean;
+}
+
+/**
+ * The same product at `destShopId`: its link, or its copy under the shared
+ * catalog id (utils/catalog.ts) — never a guess from the name. Read from the
+ * source product as saved NOW: the page's copy may predate another shop
+ * adding it. A copy on sale wins over one taken off sale; null: none at all.
+ */
+export async function findDestCopy(sourceShopId: string, productId: string, destShopId: string): Promise<DestCopy | null> {
+  const saved = (await getDoc(doc(db, "shops", sourceShopId, "products", productId))).data() as Partial<Product> | undefined;
+  if (!saved) throw new Error("Product not found");
+  const catalogKey = saved.catalogId ?? productId;
+  const destCol = collection(db, "shops", destShopId, "products");
+
+  const found: DestCopy[] = [];
+  const consider = (id: string, data: DocumentData | undefined) => {
+    if (data && !found.some((f) => f.id === id)) found.push({ id, archived: !!data.archived });
+  };
+  const linked = saved.linkedProducts?.[destShopId];
+  if (linked) consider(linked, (await getDoc(doc(destCol, linked))).data());
+  if (!found.some((f) => !f.archived)) consider(catalogKey, (await getDoc(doc(destCol, catalogKey))).data());
+  if (!found.some((f) => !f.archived)) {
+    const copies = await getDocs(query(destCol, where("catalogId", "==", catalogKey), limit(5)));
+    copies.docs.forEach((d) => consider(d.id, d.data()));
+  }
+  return found.find((f) => !f.archived) ?? found[0] ?? null;
+}
 
 export interface TransferRecord {
   id: string;
@@ -182,13 +221,11 @@ export async function processAtomicTransfer(
 }
 
 /**
- * Moves stock from `product` at `sourceShopId` into its LINKED product at `destShopId` (same
- * owner, different shop) — see `product.linkedProducts` / productRepository.linkProducts — in one
- * transaction: decrement source, then at the destination increment the matching size+color
- * variant if it exists, append a new variant if the product exists but lacks that size+color, or
- * — only when there is no live link — create a brand-new product (copying name/price/costPrice/
- * category/photoUrl) and write the link back onto both products so the next transfer of this
- * product to this shop goes straight through it. Destination resolution never guesses by name.
+ * Moves stock from `product` at `sourceShopId` into the SAME product at `destShopId` (same
+ * owner, different shop — see findDestCopy) in one transaction: decrement source, then at the
+ * destination increment the matching size+color variant, or append it if that copy lacks it.
+ * Nothing is ever created: if the other shop doesn't have the product on sale, NotInDestError —
+ * it's added there first (ReturnForm offers that, as ຕັ້ງຄ່າສິນຄ້າ does).
  * Logs a tagged entry on both shops so the move is auditable via TransferHistory on either side.
  */
 export async function processCrossShopTransfer(
@@ -201,40 +238,21 @@ export async function processCrossShopTransfer(
   note?: string,
 ): Promise<void> {
   const sourceProductRef = doc(db, "shops", sourceShopId, "products", product.id);
-
-  // Destination is only ever the SAME product — its link, or its copy under the shared
-  // catalog id (utils/catalog.ts) — never a guess from the product name. `destSnap.exists()`
-  // inside the transaction below re-verifies it's still there, so a stale/dangling link
-  // (linked product deleted since) self-heals by falling through to the create-new path.
-  // Its links/shared id as saved NOW — the page's copy may predate another shop adding it,
-  // and an old link or id would send the stock into a new duplicate instead.
-  const saved = (await getDoc(sourceProductRef)).data() as Partial<Product> | undefined;
-  if (!saved) throw new Error("Product not found");
-  const savedLinks = saved.linkedProducts ?? {};
-  const catalogKey = saved.catalogId ?? product.id;
-  const destCol = collection(db, "shops", destShopId, "products");
-  let linkedDestId: string | undefined;
-  const linked = savedLinks[destShopId];
-  if (linked && (await getDoc(doc(destCol, linked))).exists()) {
-    linkedDestId = linked;
-  } else if ((await getDoc(doc(destCol, catalogKey))).exists()) {
-    linkedDestId = catalogKey;
-  } else {
-    const copies = await getDocs(query(destCol, where("catalogId", "==", catalogKey), limit(1)));
-    if (!copies.empty) linkedDestId = copies.docs[0].id;
-  }
-  const destProductRef = linkedDestId ? doc(destCol, linkedDestId) : null;
-  // None there yet: a new copy under the shared id (just checked to be free).
-  const newDestProductRef = doc(destCol, catalogKey);
+  const copy = await findDestCopy(sourceShopId, product.id, destShopId);
+  if (!copy || copy.archived) throw new NotInDestError();
+  const destProductId = copy.id;
+  const destProductRef = doc(db, "shops", destShopId, "products", destProductId);
 
   await runTransaction(db, async (tx) => {
     const sourceSnap = await tx.get(sourceProductRef);
     if (!sourceSnap.exists()) throw new Error("Product not found");
     const sourceVariants: any[] = [...(sourceSnap.data().variants ?? [])];
+    const savedLinks = (sourceSnap.data().linkedProducts ?? {}) as Record<string, string>;
 
-    const destSnap = destProductRef ? await tx.get(destProductRef) : null;
-    const destExists = !!destSnap?.exists();
-    const destVariants: any[] = destExists ? [...(destSnap!.data().variants ?? [])] : [];
+    // still there, still on sale (it may have been deleted from that shop meanwhile)
+    const destSnap = await tx.get(destProductRef);
+    if (!destSnap.exists() || destSnap.data().archived) throw new NotInDestError();
+    const destVariants: any[] = [...(destSnap.data().variants ?? [])];
 
     // Only variants that actually exist (and were decremented) in the source product's
     // CURRENT server-side data go on to touch the destination or get logged — otherwise a
@@ -253,20 +271,17 @@ export async function processCrossShopTransfer(
       appliedQtys.push(entry);
     }
 
-    const destProductId = destExists ? linkedDestId! : newDestProductRef.id;
     const sourceLogsToWrite: { ref: any; data: any }[] = [];
     const destLogsToWrite: { ref: any; data: any }[] = [];
 
     for (const { size, color, qty, costPrice } of appliedQtys) {
       if (qty <= 0) continue;
 
-      if (destExists) {
-        const dIdx = destVariants.findIndex((v) => v.size === size && v.color === color);
-        if (dIdx === -1) {
-          destVariants.push({ size, color, stock: qty });
-        } else {
-          destVariants[dIdx] = { ...destVariants[dIdx], stock: destVariants[dIdx].stock + qty };
-        }
+      const dIdx = destVariants.findIndex((v) => v.size === size && v.color === color);
+      if (dIdx === -1) {
+        destVariants.push({ size, color, stock: qty });
+      } else {
+        destVariants[dIdx] = { ...destVariants[dIdx], stock: destVariants[dIdx].stock + qty };
       }
 
       const sourceLogRef = doc(collection(db, "shops", sourceShopId, "transfers"));
@@ -310,54 +325,14 @@ export async function processCrossShopTransfer(
     }
 
     const sourceUpdate: Record<string, unknown> = { variants: sourceVariants };
-    if (destExists && savedLinks[destShopId] !== destProductId) {
+    if (savedLinks[destShopId] !== destProductId) {
       // found through the shared catalog id: link it so the next transfer goes straight there
       sourceUpdate[`linkedProducts.${destShopId}`] = destProductId;
     }
-    if (!destExists && appliedQtys.length > 0) {
-      // No live link existed (or it had gone stale) and a new destination product is about to
-      // be created below — write the link back onto the source right here, in the same
-      // transaction, so a second transfer of this product to this shop finds it already linked
-      // and never has to guess again.
-      sourceUpdate[`linkedProducts.${destShopId}`] = newDestProductRef.id;
-      sourceUpdate.catalogId = catalogKey;
-    }
     tx.update(sourceProductRef, sourceUpdate);
-
-    if (destExists) {
-      // stock moved into a copy that shop had taken off sale puts it back on sale
-      tx.update(destProductRef!, {
-        variants: destVariants,
-        ...(destSnap!.data()!.archived ? { archived: deleteField() } : {}),
-      });
-    } else if (appliedQtys.length > 0) {
-      // Only create the brand-new destination product when something was actually applied —
-      // otherwise (all requested variants turned out stale/missing at the source) this would
-      // create a junk product with zero variants and no stock.
-      tx.set(newDestProductRef, {
-        name: product.name,
-        price: product.price,
-        ...(product.costPrice !== undefined ? { costPrice: product.costPrice } : {}),
-        ...(product.category !== undefined ? { category: product.category } : {}),
-        ...(product.photoUrl !== undefined ? { photoUrl: product.photoUrl } : {}),
-        // the same sizes/colours as the source (they're kept in step), stock = what moved
-        variants: sourceVariants.map((v) => ({
-          size: v.size,
-          color: v.color,
-          stock: appliedQtys.filter((a) => a.size === v.size && a.color === v.color).reduce((n, a) => n + a.qty, 0),
-          ...(v.minStock != null ? { minStock: v.minStock } : {}),
-        })),
-        linkedProducts: { [sourceShopId]: product.id },
-        catalogId: catalogKey,
-        importedFrom: sourceShopId,
-      });
-    }
+    if (appliedQtys.length > 0) tx.update(destProductRef, { variants: destVariants });
 
     for (const { ref, data } of sourceLogsToWrite) tx.set(ref, data);
     for (const { ref, data } of destLogsToWrite) tx.set(ref, data);
   });
-
-  // The product may have just been added to (or put back on sale at) the other shop —
-  // its category goes into that shop's category list too. Not fatal if it can't.
-  await ensureCategory(destShopId, product.category).catch(() => {});
 }

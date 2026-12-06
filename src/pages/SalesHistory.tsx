@@ -303,7 +303,7 @@ const SalesHistory: React.FC = () => {
                             <div style={{ width: 1, height: 34, background: "var(--app-surface-alt)", flexShrink: 0 }} />
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{
-                                fontSize: "0.8rem", color: "#44403c", fontWeight: 600,
+                                fontSize: "0.8rem", color: "var(--app-text-soft)", fontWeight: 600,
                                 whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
                               }}>
                                 {names}
@@ -345,8 +345,8 @@ const SalesHistory: React.FC = () => {
                     >
                       <div style={{
                         width: 40, height: 40, borderRadius: 12, flexShrink: 0,
-                        background: row.isOwner ? "var(--app-accent-surface)" : "#ccfbf1",
-                        color: row.isOwner ? "#c2410c" : "#0f766e",
+                        background: row.isOwner ? "var(--app-accent-surface)" : "var(--app-staff-surface)",
+                        color: row.isOwner ? "var(--app-accent-text)" : "var(--app-staff)",
                         display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800,
                       }}>
                         {row.name.slice(0, 1).toUpperCase()}
@@ -373,7 +373,7 @@ const SalesHistory: React.FC = () => {
                     }}>
                       <div style={{
                         width: 40, height: 40, borderRadius: 12, flexShrink: 0,
-                        background: "#e7e5e4", color: "var(--app-text-secondary)",
+                        background: "var(--app-neutral-strong)", color: "var(--app-text-secondary)",
                         display: "flex", alignItems: "center", justifyContent: "center",
                       }}>
                         <IonIcon icon={personOutline} />
@@ -428,13 +428,13 @@ const SalesHistory: React.FC = () => {
 
               {totalDiscount > 0 && (
                 <div style={{
-                  background: "#fdf4ff", borderRadius: 16, padding: "12px 16px", marginBottom: 20,
+                  background: "var(--app-discount-surface)", borderRadius: 16, padding: "12px 16px", marginBottom: 20,
                   boxShadow: "0 2px 10px rgba(0,0,0,0.07)",
                   display: "flex", justifyContent: "space-between", alignItems: "center",
                 }}>
                   <div>
                     <p style={{ margin: 0, fontSize: "0.72rem", color: "var(--app-text-secondary)", fontWeight: 600 }}>🏷️ ສ່ວນຫຼຸດທີ່ໃຫ້</p>
-                    <p style={{ margin: "4px 0 0", fontSize: "1.1rem", fontWeight: 800, color: "#9333ea" }}>
+                    <p style={{ margin: "4px 0 0", fontSize: "1.1rem", fontWeight: 800, color: "var(--app-discount)" }}>
                       −{fmtK(totalDiscount)} ກີບ
                     </p>
                   </div>
@@ -558,7 +558,7 @@ const SalesHistory: React.FC = () => {
                         {/* Product info */}
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{
-                            fontSize: "0.8rem", color: "#44403c", fontWeight: 600,
+                            fontSize: "0.8rem", color: "var(--app-text-soft)", fontWeight: 600,
                             whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
                           }}>
                             {names}
@@ -701,8 +701,8 @@ const SalesHistory: React.FC = () => {
                 const mainRow = (
                   <div key={`item-${idx}`} style={{
                     padding: "12px 16px",
-                    borderBottom: !isExpanded && !isLast ? "1px solid #f5f5f4" : "none",
-                    background: isLoss ? "#fff9f9" : "var(--app-surface)",
+                    borderBottom: !isExpanded && !isLast ? "1px solid var(--app-neutral-surface)" : "none",
+                    background: isLoss ? "var(--app-loss-surface)" : "var(--app-surface)",
                   }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                       <div>
@@ -764,7 +764,7 @@ const SalesHistory: React.FC = () => {
                           <span>× {fmtK(item.unitPrice)} ກີບ</span>
                         </p>
                         {discount > 0 && (
-                          <p style={{ margin: "2px 0 0", fontSize: "0.75rem", color: "#9333ea" }}>
+                          <p style={{ margin: "2px 0 0", fontSize: "0.75rem", color: "var(--app-discount)" }}>
                             ສ່ວນຫຼຸດ −{fmtK(discount)} ກີບ
                           </p>
                         )}
@@ -837,8 +837,8 @@ const SalesHistory: React.FC = () => {
                     style={{
                       padding: "8px 16px 8px 28px",
                       background: "var(--ion-color-step-50, var(--app-surface-alt))",
-                      borderBottom: i < item.quantity - 1 ? "1px solid #f0f0ef"
-                        : !isLast ? "1px solid #f5f5f4" : "none",
+                      borderBottom: i < item.quantity - 1 ? "1px solid var(--app-neutral-surface)"
+                        : !isLast ? "1px solid var(--app-neutral-surface)" : "none",
                       display: "flex", justifyContent: "space-between", alignItems: "center",
                     }}
                   >
@@ -1030,7 +1030,7 @@ const SalesHistory: React.FC = () => {
                   {selectedSale.items[editPriceIdx].productName}
                 </p>
                 {editPriceMode === "split" && selectedSale.items[editPriceIdx].quantity > 1 && (
-                  <p style={{ margin: "3px 0 0", fontSize: "0.78rem", color: "#9333ea" }}>
+                  <p style={{ margin: "3px 0 0", fontSize: "0.78rem", color: "var(--app-discount)" }}>
                     ຈະແຍກ 1 ຊິ້ນອອກມາໃສ່ລາຄາໃໝ່ ອີກ {selectedSale.items[editPriceIdx].quantity - 1} ຊິ້ນລາຄາເກົ່າຄືເດີມ
                   </p>
                 )}

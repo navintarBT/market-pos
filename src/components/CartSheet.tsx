@@ -204,7 +204,7 @@ const CartSheet: React.FC<Props> = ({ isOpen, products, onCheckout, onDismiss })
                           </IonButton>
                         )}
                         {item.quantity > 1 && !isExpanded && (
-                          <span style={{ color: "var(--ion-color-medium)", fontSize: "0.8rem" }}>
+                          <span style={{ color: "var(--app-text-secondary)", fontSize: "0.8rem" }}>
                             × {item.quantity} = {fmtK(item.unitPrice * item.quantity)} ກີບ
                           </span>
                         )}

@@ -188,7 +188,7 @@ const MainTabs: React.FC = () => {
                         </IonMenuToggle>
                         <IonMenuToggle autoHide={false}>
                           <IonItem button detail={false} routerLink="/tabs/staff" style={{ "--background-hover": "rgba(15,118,110,0.1)" }}>
-                            <IonIcon slot="start" icon={peopleOutline} style={{ color: "#0f766e" }} />
+                            <IonIcon slot="start" icon={peopleOutline} style={{ color: "var(--app-staff)" }} />
                             <IonLabel style={{ fontWeight: 600 }}>ພະນັກງານ</IonLabel>
                           </IonItem>
                         </IonMenuToggle>

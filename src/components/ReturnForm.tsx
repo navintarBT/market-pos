@@ -4,15 +4,27 @@ import {
   IonContent, IonFooter, IonIcon, IonSpinner, IonAlert,
 } from "@ionic/react";
 import {
-  closeOutline, addOutline, removeOutline, chevronBackOutline, timeOutline,
+  closeOutline, addOutline, removeOutline, chevronBackOutline, timeOutline, checkmarkCircle,
 } from "ionicons/icons";
 import { processAtomicReturn } from "../data/returnRepository";
-import { processAtomicTransfer, processCrossShopTransfer } from "../data/transferRepository";
+import { processAtomicTransfer, processCrossShopTransfer, findDestCopy, NotInDestError } from "../data/transferRepository";
+import { addToShop, getAllShopsCatalog } from "../data/catalogRepository";
 import { getProducts } from "../data/productRepository";
 import { useAuth } from "../context/AuthContext";
 import ReturnHistory from "./ReturnHistory";
 import TransferHistory from "./TransferHistory";
+import NumInput from "./NumInput";
 import type { Product, ProductVariant } from "../data/types";
+import type { CatalogItem } from "../utils/catalog";
+
+const numBox: React.CSSProperties = {
+  width: "100%", boxSizing: "border-box", padding: "9px 10px", borderRadius: 10,
+  border: "1.5px solid var(--app-border)", background: "var(--app-surface)", color: "var(--ion-text-color)",
+  fontFamily: "inherit", fontSize: "0.95rem", fontWeight: 700, outline: "none",
+};
+
+/** Has the destination shop got this very product on sale? */
+type DestState = "checking" | "here" | "missing" | "error";
 
 // ── VariantRow: module-level so React never unmounts it on parent re-render ──
 function VariantRow({ v, idx, qty, setQty, accentColor, isReduce }: {
@@ -121,8 +133,9 @@ interface Props {
 type Tab = "return" | "transfer";
 
 const ReturnForm: React.FC<Props> = ({ isOpen, onDismiss, onSaved }) => {
-  const { shopId, availableShops } = useAuth();
+  const { shopId, availableShops, role, permissions } = useAuth();
   const otherShops = availableShops.filter((s) => s.id !== shopId);
+  const canViewFinance = role === "customer" || permissions.canViewFinance;
   const [activeTab, setActiveTab] = useState<Tab>("return");
 
   // ── Own product list — the modal is mounted app-wide (side menu), so it
@@ -161,6 +174,65 @@ const ReturnForm: React.FC<Props> = ({ isOpen, onDismiss, onSaved }) => {
   const [tError, setTError] = useState(false);
   const [tStockError, setTStockError] = useState("");
   const [tHistoryOpen, setTHistoryOpen] = useState(false);
+
+  // ── The destination must have this same product: checked, and added from here if not ──
+  const [tDestState, setTDestState] = useState<DestState>("checking");
+  const [tDestCheck, setTDestCheck] = useState(0);
+  const [addOpen, setAddOpen] = useState(false);
+  const [addItem, setAddItem] = useState<CatalogItem | null>(null);
+  const [addPrice, setAddPrice] = useState(0);
+  const [addCost, setAddCost] = useState(0);
+  const [addBusy, setAddBusy] = useState(false);
+  const [addErr, setAddErr] = useState<string | null>(null);
+  const destShop = otherShops.find((s) => s.id === tDestShopId);
+  const shopName = (id: string) => availableShops.find((s) => s.id === id)?.name ?? id;
+
+  useEffect(() => {
+    if (tStep !== "detail" || !tProduct || !tDestShopId || !shopId) return;
+    let cancelled = false;
+    setTDestState("checking");
+    findDestCopy(shopId, tProduct.id, tDestShopId)
+      .then((c) => { if (!cancelled) setTDestState(c && !c.archived ? "here" : "missing"); })
+      .catch(() => { if (!cancelled) setTDestState("error"); });
+    return () => { cancelled = true; };
+  }, [tStep, tProduct, tDestShopId, shopId, tDestCheck]);
+
+  /** Everything but the stock comes along, as in ຕັ້ງຄ່າສິນຄ້າ — the stock comes with the transfer. */
+  async function openAddToDest() {
+    if (!tProduct || !shopId) return;
+    setAddOpen(true);
+    setAddItem(null);
+    setAddErr(null);
+    try {
+      const all = await getAllShopsCatalog(availableShops.map((s) => s.id));
+      const item = all.find((i) => i.members.some((m) => m.shopId === shopId && m.product.id === tProduct.id));
+      if (!item) throw new Error("ບໍ່ພົບສິນຄ້ານີ້");
+      setAddItem(item);
+      setAddPrice(item.origin.product.price ?? 0);
+      setAddCost(item.origin.product.costPrice ?? 0);
+    } catch (err) {
+      setAddErr(err instanceof Error ? err.message : "ໂຫຼດບໍ່ສຳເລັດ");
+    }
+  }
+
+  async function confirmAddToDest() {
+    if (!addItem || !tDestShopId || addBusy) return;
+    if (addPrice <= 0) {
+      setAddErr("ໃສ່ລາຄາຂາຍ");
+      return;
+    }
+    setAddBusy(true);
+    setAddErr(null);
+    try {
+      await addToShop(tDestShopId, addItem, { price: addPrice, costPrice: addCost > 0 ? addCost : undefined, stock: {} });
+      setAddOpen(false);
+      setTDestCheck((n) => n + 1);
+    } catch (err) {
+      setAddErr(err instanceof Error ? err.message : "ເພີ່ມບໍ່ສຳເລັດ");
+    } finally {
+      setAddBusy(false);
+    }
+  }
 
   // ── Category filter for product list ──
   const [listCat, setListCat] = useState("all");
@@ -224,9 +296,6 @@ const ReturnForm: React.FC<Props> = ({ isOpen, onDismiss, onSaved }) => {
       const variantQtys = tProduct.variants
         .map((v, idx) => ({ size: v.size, color: v.color, qty: tQtys[idx] ?? 0, costPrice: tProduct.costPrice ?? 0 }))
         .filter((x) => x.qty > 0);
-      const destShop = otherShops.length > 0 && tDestShopId
-        ? otherShops.find((s) => s.id === tDestShopId)
-        : undefined;
       if (destShop) {
         const sourceShop = availableShops.find((s) => s.id === shopId);
         await processCrossShopTransfer(
@@ -248,7 +317,10 @@ const ReturnForm: React.FC<Props> = ({ isOpen, onDismiss, onSaved }) => {
       setTStep("product"); setTProduct(null); setTQtys({}); setTNote(""); setTDestShopId("");
     } catch (err) {
       const msg = err instanceof Error ? err.message : "";
-      if (msg.startsWith("INSUFFICIENT_STOCK:")) {
+      if (err instanceof NotInDestError) {
+        // taken off sale there meanwhile — offer to add it again
+        setTDestState("missing");
+      } else if (msg.startsWith("INSUFFICIENT_STOCK:")) {
         const available = msg.split(":")[1];
         setTStockError(`stock ທີ່ມີ ${available} ຊິ້ນ — ຍ້າຍໄດ້ສູງສຸດ ${available} ຊິ້ນ`);
       } else {
@@ -516,9 +588,37 @@ const ReturnForm: React.FC<Props> = ({ isOpen, onDismiss, onSaved }) => {
                           );
                         })}
                       </div>
-                      <p style={{ margin: "8px 0 0", fontSize: "0.74rem", color: "var(--app-text-muted)", lineHeight: 1.45 }}>
-                        ຍ້າຍໄປເປັນສິນຄ້າຕົວດຽວກັນເທົ່ານັ້ນ — ຖ້າຮ້ານປາຍທາງຍັງບໍ່ມີ ລະບົບຈະເພີ່ມໃຫ້ອັດຕະໂນມັດ
-                      </p>
+                      {destShop && tDestState === "checking" && (
+                        <p style={{ margin: "8px 0 0", fontSize: "0.74rem", color: "var(--app-text-muted)", display: "flex", alignItems: "center", gap: 6 }}>
+                          <IonSpinner name="dots" style={{ width: 16, height: 16 }} /> ກຳລັງກວດ {destShop.name}...
+                        </p>
+                      )}
+                      {destShop && tDestState === "here" && (
+                        <p style={{ margin: "8px 0 0", fontSize: "0.76rem", fontWeight: 700, color: "var(--app-success)", display: "flex", alignItems: "center", gap: 5 }}>
+                          <IonIcon icon={checkmarkCircle} style={{ fontSize: 16, flexShrink: 0 }} /> {destShop.name} ມີສິນຄ້ານີ້ແລ້ວ — ຍ້າຍເຂົ້າສິນຄ້າຕົວດຽວກັນ
+                        </p>
+                      )}
+                      {destShop && tDestState === "missing" && (
+                        <div style={{ marginTop: 10, padding: 12, borderRadius: 12, background: "var(--app-warning-surface)", border: "1px solid var(--app-warning)" }}>
+                          <p style={{ margin: 0, fontSize: "0.82rem", fontWeight: 800, color: "var(--app-warning)" }}>
+                            {destShop.name} ຍັງບໍ່ມີສິນຄ້ານີ້
+                          </p>
+                          <p style={{ margin: "3px 0 10px", fontSize: "0.74rem", color: "var(--app-text-secondary)", lineHeight: 1.45 }}>
+                            ຍ້າຍໄດ້ສະເພາະສິນຄ້າຕົວດຽວກັນ — ເພີ່ມສິນຄ້ານີ້ໃສ່ {destShop.name} ກ່ອນ ແລ້ວຈຶ່ງຍ້າຍ
+                          </p>
+                          <IonButton size="small" onClick={openAddToDest} style={{ margin: 0, "--border-radius": "10px", fontWeight: 700 }}>
+                            <IonIcon slot="start" icon={addOutline} /> ເພີ່ມໃສ່ {destShop.name}
+                          </IonButton>
+                        </div>
+                      )}
+                      {destShop && tDestState === "error" && (
+                        <p style={{ margin: "8px 0 0", fontSize: "0.76rem", fontWeight: 700, color: "var(--app-danger)" }}>
+                          ກວດ {destShop.name} ບໍ່ໄດ້ — ກວດ internet{" "}
+                          <button onClick={() => setTDestCheck((n) => n + 1)} style={{ background: "none", border: "none", padding: 0, color: "var(--app-info)", fontWeight: 800, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit" }}>
+                            ລອງໃໝ່
+                          </button>
+                        </p>
+                      )}
                     </div>
                   )}
                   {/* Note field */}
@@ -597,18 +697,21 @@ const ReturnForm: React.FC<Props> = ({ isOpen, onDismiss, onSaved }) => {
                 const hasOverStock = tProduct
                   ? tProduct.variants.some((v, idx) => (tQtys[idx] ?? 0) > v.stock)
                   : false;
+                const destBlocked = !!destShop && tDestState !== "here";
                 return (
                   <IonButton
                     expand="block"
                     onClick={handleTransfer}
-                    disabled={tEntries.length === 0 || tSaving || hasOverStock}
-                    style={{ minHeight: 52, "--border-radius": "14px", "--background": hasOverStock ? "#9ca3af" : "var(--app-info)", "--background-activated": "var(--app-info)" }}
+                    disabled={tEntries.length === 0 || tSaving || hasOverStock || destBlocked}
+                    style={{ minHeight: 52, "--border-radius": "14px", "--background": hasOverStock || destBlocked ? "#9ca3af" : "var(--app-info)", "--background-activated": "var(--app-info)" }}
                   >
                     {tSaving
                       ? <span style={{ display: "flex", alignItems: "center", gap: 8 }}><IonSpinner name="dots" style={{ width: 20, height: 20 }} /> ກຳລັງດຳເນີນການ...</span>
                       : hasOverStock
                         ? "ຈຳນວນເກີນ stock ທີ່ມີ"
-                        : tEntries.length > 0
+                        : destBlocked
+                          ? (tDestState === "checking" ? "ກຳລັງກວດຮ້ານປາຍທາງ..." : `ເພີ່ມສິນຄ້າໃສ່ ${destShop!.name} ກ່ອນ`)
+                          : tEntries.length > 0
                           ? `ຢືນຢັນຍ້າຍ ${tTotalQty} ຊິ້ນ`
                           : "ໃສ່ຈຳນວນກ່ອນ"
                     }
@@ -642,6 +745,64 @@ const ReturnForm: React.FC<Props> = ({ isOpen, onDismiss, onSaved }) => {
         buttons={[{ text: "ຕົກລົງ", handler: () => setTStockError("") }]}
         onDidDismiss={() => setTStockError("")}
       />
+
+      {/* ── Add the product to the destination shop, then move its stock ── */}
+      <IonModal isOpen={addOpen} canDismiss={!addBusy} onDidDismiss={() => setAddOpen(false)}>
+        <IonHeader>
+          <IonToolbar>
+            <IonTitle style={{ fontSize: "1rem", fontWeight: 700 }}>ເພີ່ມໃສ່ {destShop?.name ?? ""}</IonTitle>
+            <IonButtons slot="end">
+              <IonButton disabled={addBusy} onClick={() => setAddOpen(false)}><IonIcon slot="icon-only" icon={closeOutline} /></IonButton>
+            </IonButtons>
+          </IonToolbar>
+        </IonHeader>
+        <IonContent>
+          {!addItem ? (
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, padding: 40 }}>
+              {addErr
+                ? <p style={{ margin: 0, color: "var(--app-danger)", fontWeight: 700, fontSize: "0.88rem" }}>{addErr}</p>
+                : <IonSpinner name="crescent" color="primary" />}
+            </div>
+          ) : (
+            <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                {addItem.canonical.photoUrl
+                  ? <img src={addItem.canonical.photoUrl} alt="" style={{ width: 56, height: 56, objectFit: "cover", borderRadius: 12, flexShrink: 0 }} />
+                  : <div style={{ width: 56, height: 56, borderRadius: 12, background: "var(--app-accent-surface)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 26, flexShrink: 0 }}>👕</div>}
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 800, fontSize: "1rem" }}>{addItem.canonical.name}</div>
+                  <div style={{ fontSize: "0.76rem", color: "var(--app-text-secondary)" }}>
+                    {addItem.canonical.category ?? "ບໍ່ມີໝວດ"} · {addItem.variants.length} ໄຊສ໌/ສີ · ຈາກ {shopName(addItem.origin.shopId)}
+                  </div>
+                </div>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: canViewFinance ? "1fr 1fr" : "1fr", gap: 10 }}>
+                <label>
+                  <span style={{ display: "block", fontSize: "0.76rem", fontWeight: 700, color: "var(--app-text-secondary)", marginBottom: 4 }}>ລາຄາຂາຍ (ກີບ)</span>
+                  <NumInput value={addPrice} onChange={setAddPrice} placeholder="0" style={numBox} />
+                </label>
+                {canViewFinance && (
+                  <label>
+                    <span style={{ display: "block", fontSize: "0.76rem", fontWeight: 700, color: "var(--app-text-secondary)", marginBottom: 4 }}>ລາຄາຕົ້ນທຶນ (ກີບ)</span>
+                    <NumInput value={addCost} onChange={setAddCost} placeholder="0" style={numBox} />
+                  </label>
+                )}
+              </div>
+              <p style={{ margin: "-6px 0 0", fontSize: "0.72rem", color: "var(--app-text-muted)", lineHeight: 1.5 }}>
+                ຄ່າເລີ່ມຕົ້ນຕາມ {shopName(addItem.origin.shopId)} — ແກ້ໄດ້ ບໍ່ກະທົບຮ້ານອື່ນ · ຊື່ ໝວດ ຮູບ ໄຊສ໌/ສີ ຕາມມາຄົບ · ຈຳນວນຈະມາຈາກການຍ້າຍ
+              </p>
+              {addErr && <p style={{ margin: 0, color: "var(--app-danger)", fontWeight: 700, fontSize: "0.85rem" }}>{addErr}</p>}
+            </div>
+          )}
+        </IonContent>
+        <IonFooter>
+          <div style={{ padding: "10px 16px max(env(safe-area-inset-bottom), 12px)", background: "var(--ion-item-background, #fff)", borderTop: "1px solid var(--app-border)" }}>
+            <IonButton expand="block" disabled={!addItem || addBusy} onClick={confirmAddToDest} style={{ minHeight: 50, margin: 0, "--border-radius": "14px", fontWeight: 700 }}>
+              {addBusy ? <IonSpinner name="crescent" /> : `ເພີ່ມໃສ່ ${destShop?.name ?? ""} ແລ້ວກັບໄປຍ້າຍ`}
+            </IonButton>
+          </div>
+        </IonFooter>
+      </IonModal>
 
       {/* History modals */}
       <ReturnHistory isOpen={rHistoryOpen} shopId={shopId} onDismiss={() => setRHistoryOpen(false)} />

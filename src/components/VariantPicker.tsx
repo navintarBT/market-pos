@@ -205,7 +205,7 @@ const VariantPicker: React.FC<Props> = ({ product, isOpen, onAdd, onDismiss, all
                       style={{
                         width: 52, height: 36, textAlign: "center",
                         fontSize: "1.1rem", fontWeight: 700,
-                        color: qty > 0 ? "var(--ion-color-primary)" : "var(--ion-color-medium, var(--app-text-muted))",
+                        color: qty > 0 ? "var(--ion-color-primary)" : "var(--app-text-secondary)",
                         border: "1.5px solid var(--ion-color-step-150, var(--app-border))", borderRadius: 10,
                         outline: "none", background: "var(--ion-item-background, #fff)",
                       }}

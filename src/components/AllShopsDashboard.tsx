@@ -159,7 +159,7 @@ export default function AllShopsDashboard({ shops, onBack }: Props) {
                     <span style={{ fontSize: "0.9rem", fontWeight: 800, color: "var(--app-info)" }}>{fmtK(totalIncome)} ກີບ</span>
                   </div>
                 )}
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#f5f5f4", borderRadius: 12, padding: "11px 16px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "var(--app-neutral-surface)", borderRadius: 12, padding: "11px 16px" }}>
                   <span style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--app-text-secondary)" }}>📋 ລາຍຈ່າຍລວມ</span>
                   <span style={{ fontSize: "0.9rem", fontWeight: 800, color: "var(--app-text-secondary)" }}>−{fmtK(totalExpense)} ກີບ</span>
                 </div>
@@ -247,7 +247,7 @@ export default function AllShopsDashboard({ shops, onBack }: Props) {
                     display: "flex", alignItems: "center", gap: 12,
                   }}>
                     <div style={{
-                      width: 40, height: 40, borderRadius: 10, background: "var(--app-accent-surface)", color: "#c2410c",
+                      width: 40, height: 40, borderRadius: 10, background: "var(--app-accent-surface)", color: "var(--app-accent-text)",
                       overflow: "hidden", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
                       fontSize: "1rem", fontWeight: 800,
                     }}>

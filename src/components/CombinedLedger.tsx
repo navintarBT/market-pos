@@ -347,7 +347,7 @@ export default function CombinedLedger({ shops, onBack }: Props) {
             <button key={tab} onClick={() => setActiveTab(tab)} style={{
               flex: 1, padding: "9px 0", borderRadius: 9, border: "none",
               background: activeTab === tab ? "var(--ion-item-background, #ffffff)" : "transparent",
-              color: activeTab === tab ? "var(--ion-text-color, var(--ion-text-color))" : "var(--ion-color-medium, var(--app-text-secondary))",
+              color: activeTab === tab ? "var(--ion-text-color, var(--ion-text-color))" : "var(--app-text-secondary)",
               fontWeight: activeTab === tab ? 700 : 600, fontSize: "0.9rem", cursor: "pointer",
               boxShadow: activeTab === tab ? "0 1px 4px rgba(0,0,0,0.10)" : "none", transition: "all 0.15s",
             }}>
@@ -365,7 +365,7 @@ export default function CombinedLedger({ shops, onBack }: Props) {
           <button onClick={() => setShopFilter("all")} style={{
             flexShrink: 0, padding: "6px 14px", borderRadius: 20, border: "none",
             background: shopFilter === "all" ? "var(--ion-color-primary)" : "var(--ion-color-step-100, var(--app-surface-alt))",
-            color: shopFilter === "all" ? "#fff" : "var(--ion-color-medium, var(--app-text-secondary))",
+            color: shopFilter === "all" ? "#fff" : "var(--app-text-secondary)",
             fontWeight: 600, fontSize: "0.82rem", cursor: "pointer",
           }}>
             ທັງໝົດ
@@ -374,7 +374,7 @@ export default function CombinedLedger({ shops, onBack }: Props) {
             <button key={s.id} onClick={() => setShopFilter(s.id)} style={{
               flexShrink: 0, padding: "6px 14px", borderRadius: 20, border: "none",
               background: shopFilter === s.id ? "var(--ion-color-primary)" : "var(--ion-color-step-100, var(--app-surface-alt))",
-              color: shopFilter === s.id ? "#fff" : "var(--ion-color-medium, var(--app-text-secondary))",
+              color: shopFilter === s.id ? "#fff" : "var(--app-text-secondary)",
               fontWeight: 600, fontSize: "0.82rem", cursor: "pointer",
             }}>
               🏪 {s.name}
@@ -414,7 +414,7 @@ export default function CombinedLedger({ shops, onBack }: Props) {
                 <button key={v} onClick={() => setExpCatFilter(v)} style={{
                   flexShrink: 0, padding: "6px 14px", borderRadius: 20, border: "none",
                   background: expCatFilter === v ? "var(--ion-color-primary)" : "var(--ion-color-step-100, var(--app-surface-alt))",
-                  color: expCatFilter === v ? "#fff" : "var(--ion-color-medium, var(--app-text-secondary))",
+                  color: expCatFilter === v ? "#fff" : "var(--app-text-secondary)",
                   fontWeight: 600, fontSize: "0.82rem", cursor: "pointer",
                 }}>
                   {label}
@@ -557,7 +557,7 @@ export default function CombinedLedger({ shops, onBack }: Props) {
               </div>
             )}
             {!isShopScopedExpenseCategory(expCategory) && (
-              <div style={{ padding: "10px 12px", borderRadius: 10, background: "#f5f3ff", color: "#7c3aed", fontSize: "0.8rem", fontWeight: 600 }}>
+              <div style={{ padding: "10px 12px", borderRadius: 10, background: "var(--app-capital-surface)", color: "var(--app-capital)", fontSize: "0.8rem", fontWeight: 600 }}>
                 🤝 ລາຍຈ່າຍນີ້ຈະຖືກນັບເປັນສ່ວນກາງ ບໍ່ຜູກກັບຮ້ານໃດຮ້ານໜຶ່ງ
               </div>
             )}

@@ -30,7 +30,7 @@ export default function ShopPicker() {
 
   return (
     <IonPage>
-      <IonContent style={{ "--background": "#fef6ee" }}>
+      <IonContent style={{ "--background": "var(--ion-background-color)" }}>
         <div style={{ minHeight: "100%", display: "flex", flexDirection: "column" }}>
           <div style={{ flex: 1, padding: "0 24px", paddingTop: "max(env(safe-area-inset-top), 60px)" }}>
             {/* Header */}
@@ -64,8 +64,8 @@ export default function ShopPicker() {
                     cursor: "pointer", fontFamily: "inherit",
                   }}
                 >
-                  <IonIcon icon={statsChartOutline} style={{ fontSize: 20, color: "#c2410c", flexShrink: 0 }} />
-                  <span style={{ fontSize: "0.92rem", fontWeight: 700, color: "#c2410c", flex: 1, textAlign: "left" }}>
+                  <IonIcon icon={statsChartOutline} style={{ fontSize: 20, color: "var(--app-accent-text)", flexShrink: 0 }} />
+                  <span style={{ fontSize: "0.92rem", fontWeight: 700, color: "var(--app-accent-text)", flex: 1, textAlign: "left" }}>
                     ພາບລວມທຸກຮ້ານ
                   </span>
                   <span style={{ color: "var(--ion-color-primary)", fontSize: "1.1rem" }}>›</span>
@@ -74,16 +74,16 @@ export default function ShopPicker() {
                   onClick={() => setView("ledger")}
                   style={{
                     width: "100%", padding: "13px 16px",
-                    borderRadius: 16, border: "1.5px solid #99f6e4",
-                    background: "#f0fdfa", display: "flex", alignItems: "center", gap: 10,
+                    borderRadius: 16, border: "1.5px solid var(--app-staff-border)",
+                    background: "var(--app-staff-soft)", display: "flex", alignItems: "center", gap: 10,
                     cursor: "pointer", fontFamily: "inherit",
                   }}
                 >
-                  <IonIcon icon={walletOutline} style={{ fontSize: 20, color: "#0f766e", flexShrink: 0 }} />
-                  <span style={{ fontSize: "0.92rem", fontWeight: 700, color: "#0f766e", flex: 1, textAlign: "left" }}>
+                  <IonIcon icon={walletOutline} style={{ fontSize: 20, color: "var(--app-staff)", flexShrink: 0 }} />
+                  <span style={{ fontSize: "0.92rem", fontWeight: 700, color: "var(--app-staff)", flex: 1, textAlign: "left" }}>
                     ບັນຊີລາຍຮັບລາຍຈ່າຍລວມ
                   </span>
-                  <span style={{ color: "#0f766e", fontSize: "1.1rem" }}>›</span>
+                  <span style={{ color: "var(--app-staff)", fontSize: "1.1rem" }}>›</span>
                 </button>
               </div>
             )}
@@ -117,7 +117,7 @@ export default function ShopPicker() {
                     <div style={{ display: "flex", alignItems: "center", gap: 14, minWidth: 0 }}>
                       <div style={{
                         width: 52, height: 52, borderRadius: 14,
-                        background: "var(--app-accent-surface)", color: "#c2410c",
+                        background: "var(--app-accent-surface)", color: "var(--app-accent-text)",
                         overflow: "hidden", flexShrink: 0,
                         display: "flex", alignItems: "center", justifyContent: "center",
                         fontSize: "1.2rem", fontWeight: 800,

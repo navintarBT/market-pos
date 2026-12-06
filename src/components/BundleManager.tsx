@@ -439,7 +439,7 @@ const BundleManager: React.FC<Props> = ({ products, shopId, isOwner = false }) =
                   <div style={{
                     width: 28, height: 28, borderRadius: 14, flexShrink: 0,
                     display: "flex", alignItems: "center", justifyContent: "center",
-                    background: selected ? "var(--app-success)" : "#f5f5f4",
+                    background: selected ? "var(--app-success)" : "var(--app-neutral-surface)",
                     transition: "background 0.15s",
                   }}>
                     <IonIcon

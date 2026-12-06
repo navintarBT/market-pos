@@ -46,7 +46,7 @@ const ProductDetailSheet: React.FC<Props> = ({ product, canViewFinance, canDelet
           ) : (
             <div style={{
               height: "100%",
-              background: "linear-gradient(135deg, var(--app-accent-border), #fdba74)",
+              background: "linear-gradient(135deg, var(--app-accent-border), var(--app-accent-strong))",
               display: "flex", alignItems: "center", justifyContent: "center",
               fontSize: 72,
             }}>

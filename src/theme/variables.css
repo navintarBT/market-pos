@@ -139,6 +139,24 @@
   --app-cost-surface: #fef3c7;
   --app-info: #2563eb;
   --app-info-surface: #eff6ff;
+
+  /* Tones that used to be hex literals in single screens — named so they
+     follow dark mode too. The light values are exactly the old literals. */
+  --app-accent-text: #c2410c;
+  --app-accent-strong: #fdba74;
+  --app-neutral-surface: #f5f5f4;
+  --app-neutral-strong: #e7e5e4;
+  --app-text-soft: #44403c;
+  --app-success-border: #bbf7d0;
+  --app-loss-surface: #fff9f9;
+  --app-staff: #0f766e;
+  --app-staff-surface: #ccfbf1;
+  --app-staff-soft: #f0fdfa;
+  --app-staff-border: #99f6e4;
+  --app-discount: #9333ea;
+  --app-discount-surface: #fdf4ff;
+  --app-capital: #7c3aed;
+  --app-capital-surface: #f5f3ff;
 }
 
 /* Toolbar title & buttons */
@@ -245,6 +263,22 @@ ion-card {
     --app-cost-surface: #3a2a15;
     --app-info: #60a5fa;
     --app-info-surface: #16233a;
+
+    --app-accent-text: #fb923c;
+    --app-accent-strong: #7a5534;
+    --app-neutral-surface: #2e2722;
+    --app-neutral-strong: #3a332c;
+    --app-text-soft: #d6ccc0;
+    --app-success-border: #1f5a35;
+    --app-loss-surface: #2e1a1a;
+    --app-staff: #2dd4bf;
+    --app-staff-surface: #123532;
+    --app-staff-soft: #10292a;
+    --app-staff-border: #1f5f58;
+    --app-discount: #c084fc;
+    --app-discount-surface: #2b1a33;
+    --app-capital: #a78bfa;
+    --app-capital-surface: #231a3a;
   }
 }
 

@@ -475,7 +475,7 @@ const Finance: React.FC = () => {
                 borderRadius: 9,
                 border: "none",
                 background: activeTab === tab ? "var(--ion-item-background, #ffffff)" : "transparent",
-                color: activeTab === tab ? "var(--ion-text-color, var(--ion-text-color))" : "var(--ion-color-medium, var(--app-text-secondary))",
+                color: activeTab === tab ? "var(--ion-text-color, var(--ion-text-color))" : "var(--app-text-secondary)",
                 fontWeight: activeTab === tab ? 700 : 600,
                 fontSize: "0.9rem",
                 cursor: "pointer",
@@ -556,7 +556,7 @@ const Finance: React.FC = () => {
                   style={{
                     flexShrink: 0, padding: "6px 14px", borderRadius: 20, border: "none",
                     background: expCatFilter === v ? "var(--ion-color-primary)" : "var(--ion-color-step-100, var(--app-surface-alt))",
-                    color: expCatFilter === v ? "#fff" : "var(--ion-color-medium, var(--app-text-secondary))",
+                    color: expCatFilter === v ? "#fff" : "var(--app-text-secondary)",
                     fontWeight: 600, fontSize: "0.82rem", cursor: "pointer",
                   }}
                 >

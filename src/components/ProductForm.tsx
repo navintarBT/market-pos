@@ -556,7 +556,7 @@ const ProductForm: React.FC<Props> = ({ isOpen, product, categories, shopId, isO
       </IonHeader>
       <IonContent>
         {shopId && (
-          <IonItem detail={false} style={{ "--background": "#fff8f5", "--inner-padding-end": "8px" }}>
+          <IonItem detail={false} style={{ "--background": "var(--app-accent-surface)", "--inner-padding-end": "8px" }}>
             <IonButton fill="clear" size="small"
               onClick={() => { setCatPickerOpen(false); setNewCatAlertOpen(true); }}
               style={{ fontWeight: 700, fontSize: "0.88rem", "--padding-start": "4px", "--padding-end": "8px" }}

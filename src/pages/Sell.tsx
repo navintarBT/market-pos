@@ -643,7 +643,7 @@ const Sell: React.FC = () => {
                   {autoVariant ? (
                     <div style={{
                       fontSize: "0.78rem", color: "var(--app-text-secondary)", padding: "8px 12px",
-                      background: "var(--app-success-surface)", borderRadius: 8, border: "1px solid #bbf7d0",
+                      background: "var(--app-success-surface)", borderRadius: 8, border: "1px solid var(--app-success-border)",
                     }}>
                       ✓ {autoVariant.size}{autoVariant.color ? ` / ${autoVariant.color}` : ""} (ອັດຕະໂນມັດ)
                     </div>
@@ -662,7 +662,7 @@ const Sell: React.FC = () => {
                               cursor: outOfStock ? "not-allowed" : "pointer",
                               border: `1.5px solid ${isChosen ? "var(--ion-color-primary)" : "var(--ion-color-step-150, var(--app-border))"}`,
                               background: isChosen ? "var(--ion-color-primary)" : outOfStock ? "var(--ion-color-step-50, #f5f5f4)" : "var(--ion-item-background, #fff)",
-                              color: isChosen ? "#fff" : outOfStock ? "var(--ion-color-medium, var(--app-text-muted))" : "var(--ion-text-color, var(--ion-text-color))",
+                              color: isChosen ? "#fff" : outOfStock ? "var(--app-text-secondary)" : "var(--ion-text-color, var(--ion-text-color))",
                               fontWeight: 600, fontSize: "0.85rem",
                               display: "flex", alignItems: "center", gap: 4,
                             }}

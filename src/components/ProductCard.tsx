@@ -38,7 +38,7 @@ const ProductCard: React.FC<Props> = ({ product, isAdmin, canDelete, canViewFina
         ) : (
           <div style={{
             height: 100,
-            background: "linear-gradient(135deg, var(--app-accent-border), #fdba74)",
+            background: "linear-gradient(135deg, var(--app-accent-border), var(--app-accent-strong))",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -79,7 +79,7 @@ const ProductCard: React.FC<Props> = ({ product, isAdmin, canDelete, canViewFina
                   lineHeight: "14px",
                   whiteSpace: "nowrap",
                   background: empty ? "var(--ion-color-step-150, var(--app-border))" : low ? "rgba(217,119,6,0.12)" : "rgba(22,163,74,0.12)",
-                  color: empty ? "var(--ion-color-medium, #9ca3af)" : low ? "var(--app-warning)" : "var(--app-success)",
+                  color: empty ? "var(--app-text-secondary)" : low ? "var(--app-warning)" : "var(--app-success)",
                 }}
               >
                 {v.size}/{v.color}
@@ -90,7 +90,7 @@ const ProductCard: React.FC<Props> = ({ product, isAdmin, canDelete, canViewFina
             <span style={{
               display: "inline-block", padding: "2px 6px", borderRadius: 5,
               fontSize: "0.62rem", fontWeight: 700, lineHeight: "14px",
-              background: "var(--ion-color-step-100, var(--app-surface-alt))", color: "var(--ion-color-medium, var(--app-text-muted))",
+              background: "var(--ion-color-step-100, var(--app-surface-alt))", color: "var(--app-text-secondary)",
             }}>
               +{product.variants.length - 4}
             </span>

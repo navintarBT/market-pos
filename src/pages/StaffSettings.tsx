@@ -72,7 +72,7 @@ function PermCheckbox({
             type="checkbox"
             checked={perms[key]}
             onChange={(e) => onChange({ ...perms, [key]: e.target.checked })}
-            style={{ width: 17, height: 17, accentColor: "#0f766e", cursor: "pointer", flexShrink: 0 }}
+            style={{ width: 17, height: 17, accentColor: "var(--app-staff)", cursor: "pointer", flexShrink: 0 }}
           />
           <span style={{ fontSize: "0.82rem", color: "var(--app-text-secondary)" }}>
             {icon} {label}
@@ -265,7 +265,7 @@ const StaffSettings: React.FC = () => {
             </div>
           ) : !isOwner ? (
             <div style={{ ...cardStyle, textAlign: "center", padding: "42px 24px" }}>
-              <IonIcon icon={peopleOutline} style={{ fontSize: 48, color: "#0f766e" }} />
+              <IonIcon icon={peopleOutline} style={{ fontSize: 48, color: "var(--app-staff)" }} />
               <h2 style={{ margin: "12px 0 6px", fontSize: "1.2rem" }}>ສຳລັບເຈົ້າຂອງຮ້ານ</h2>
               <IonText color="medium">
                 <p style={{ margin: 0 }}>staff ບໍ່ສາມາດສ້າງພະນັກງານໃໝ່ໄດ້</p>
@@ -288,7 +288,7 @@ const StaffSettings: React.FC = () => {
                 {/* Header row */}
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <IonIcon icon={peopleOutline} style={{ fontSize: 22, color: "#0f766e" }} />
+                    <IonIcon icon={peopleOutline} style={{ fontSize: 22, color: "var(--app-staff)" }} />
                     <h2 style={{ margin: 0, fontSize: "1rem" }}>ຜູ້ໃຊ້ໃນຮ້ານ</h2>
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -306,7 +306,7 @@ const StaffSettings: React.FC = () => {
                 {/* Add form */}
                 {showForm && (
                   <div style={{
-                    background: "var(--app-success-surface)", border: "1.5px solid #bbf7d0",
+                    background: "var(--app-success-surface)", border: "1.5px solid var(--app-success-border)",
                     borderRadius: 12, padding: 14, marginBottom: 14,
                   }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
@@ -357,8 +357,8 @@ const StaffSettings: React.FC = () => {
                       <IonItem lines="none" style={{ "--background": "var(--ion-item-background, #ffffff)", "--padding-bottom": "6px", "--padding-top": "6px" }}>
                         <div slot="start" style={{
                           width: 38, height: 38, borderRadius: 12, overflow: "hidden", flexShrink: 0,
-                          background: user.role === "customer" ? "var(--app-accent-surface)" : "#ccfbf1",
-                          color: user.role === "customer" ? "#c2410c" : "#0f766e",
+                          background: user.role === "customer" ? "var(--app-accent-surface)" : "var(--app-staff-surface)",
+                          color: user.role === "customer" ? "var(--app-accent-text)" : "var(--app-staff)",
                           display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800,
                         }}>
                           {user.profileUrl ? (
@@ -376,7 +376,7 @@ const StaffSettings: React.FC = () => {
                               {PERM_LABELS.filter(p => user.permissions![p.key]).map(p => (
                                 <span key={p.key} style={{
                                   fontSize: "0.6rem", fontWeight: 700,
-                                  background: "#ccfbf1", color: "#0f766e",
+                                  background: "var(--app-staff-surface)", color: "var(--app-staff)",
                                   padding: "2px 6px", borderRadius: 6,
                                 }}>
                                   {p.icon}
@@ -395,7 +395,7 @@ const StaffSettings: React.FC = () => {
                               fill="clear" size="small"
                               disabled={saving}
                               onClick={() => editingId === user.id ? handleCancelEdit() : handleStartEdit(user)}
-                              style={{ "--color": "#0f766e" }}
+                              style={{ "--color": "var(--app-staff)" }}
                             >
                               <IonIcon icon={editingId === user.id ? closeOutline : createOutline} />
                             </IonButton>
@@ -412,7 +412,7 @@ const StaffSettings: React.FC = () => {
                           </div>
                         )}
                         {user.role === "customer" && (
-                          <span slot="end" style={{ fontSize: "0.72rem", fontWeight: 800, color: "#c2410c" }}>
+                          <span slot="end" style={{ fontSize: "0.72rem", fontWeight: 800, color: "var(--app-accent-text)" }}>
                             owner
                           </span>
                         )}
